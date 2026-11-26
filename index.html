@@ -605,8 +605,8 @@ COLS.forEach(c=>{LAST[c]={};META[c]={};});
 /* Parties and payments are real tables (not JSON records) so balances and reports stay exact. */
 const TABLES={
   customers:{table:'dieshop_parties',
-    fromRow:r=>({id:r.id,partyNo:r.party_no,name:r.name,category:r.category,contact:r.contact,phone:r.phone,email:r.email,address:r.address,gstin:r.gstin,openingBalance:Number(r.opening_balance)||0,discountType:r.discount_type,discountValue:Number(r.discount_value)||0,notes:r.notes,createdAt:r.created_at}),
-    toRow:o=>({id:o.id,name:o.name,category:o.category||'regular',contact:o.contact||'',phone:o.phone||'',email:o.email||'',address:o.address||'',gstin:o.gstin||'',opening_balance:Number(o.openingBalance)||0,discount_type:o.discountType||'percent',discount_value:Number(o.discountValue)||0,notes:o.notes||''})},
+    fromRow:r=>({id:r.id,partyNo:r.party_no,name:r.name,category:r.category,contact:r.contact,phone:r.phone,email:r.email,address:r.address,gstin:r.gstin,openingBalance:Number(r.opening_balance)||0,discountType:r.discount_type,discountValue:Number(r.discount_value)||0,notes:r.notes,createdAt:r.created_at,partyType:r.party_type||'customer',source:r.source||'',importedAt:r.imported_at||'',sourceCreated:r.source_created||'',pan:r.pan||'',gstType:r.gst_type||'',city:r.city||'',state:r.state||'',pincode:r.pincode||'',shippingAddress:r.shipping_address||'',creditPeriod:r.credit_period,creditLimit:r.credit_limit}),
+    toRow:o=>({id:o.id,name:o.name,category:o.category||'regular',contact:o.contact||'',phone:o.phone||'',email:o.email||'',address:o.address||'',gstin:o.gstin||'',opening_balance:Number(o.openingBalance)||0,discount_type:o.discountType||'percent',discount_value:Number(o.discountValue)||0,notes:o.notes||'',party_type:o.partyType||'customer'})},
   payments:{table:'dieshop_payments',
     fromRow:r=>({id:r.id,customerId:r.party_id,date:r.pay_date,amount:Number(r.amount)||0,mode:r.mode,orderId:r.order_ref,invoiceId:r.invoice_id||'',notes:r.notes,createdAt:r.created_at}),
     toRow:o=>({id:o.id,party_id:o.customerId,pay_date:o.date,amount:Number(o.amount)||0,mode:o.mode||'Cash',order_ref:o.orderId||'',invoice_id:o.invoiceId||null,notes:o.notes||''})}
@@ -828,9 +828,9 @@ function renderDashboard(){
   const available=DIES.filter(d=>d.status==='Available').length;
   const inMaint=DIES.filter(d=>d.status==='Maintenance').length;
   const activeOrders=JOBS.filter(j=>!['Delivered','Closed'].includes(j.status)).length;
-  const totalCustomers=CUSTOMERS.length;
+  const totalCustomers=PICK().length;
   const billedToday=INVOICES.filter(i=>i.status==='issued'&&i.date===todayISO()).reduce((s,i)=>s+i.total,0);
-  const outstanding=CUSTOMERS.reduce((s,c)=>s+Math.max(0,partyBalance(c)),0);
+  const outstanding=PICK().reduce((s,c)=>s+Math.max(0,partyBalance(c)),0);
   const revenue=JOBS.filter(j=>['Delivered','Closed'].includes(j.status)).reduce((s,j)=>s+jobTotals(j).all,0);
 
   const cutToday=CUTTING.filter(c=>c.date===today);
@@ -1045,26 +1045,35 @@ function partyReceived(id){return PAYMENTS.filter(p=>p.customerId===id).reduce((
 /* Outstanding = opening + billed (issued invoices) - received (all payments). */
 function partyBilled(id){return INVOICES.filter(i=>i.customerId===id&&i.status==='issued').reduce((s,i)=>s+i.total,0);}
 function partyBalance(c){return Math.round(((Number(c.openingBalance)||0)+partyBilled(c.id)-partyReceived(c.id))*100)/100;}
+function balHtmlFor(c){const b=partyBalance(c);
+  if(isVendor(c)){ if(b>0) return `<span class="overdue"><b>Humein dena hai:</b> ${fmtMoney(b)}</span>`; if(b<0) return `<span style="color:var(--green)"><b>Vendor se lena:</b> ${fmtMoney(-b)}</span>`; return `<span><b>Dena hai:</b> ₹0</span>`; }
+  return balHtml(b);}
 function balHtml(b){
   if(b>0) return `<span class="overdue"><b>Baaki:</b> ${fmtMoney(b)}</span>`;
   if(b<0) return `<span style="color:var(--green)"><b>Advance:</b> ${fmtMoney(-b)}</span>`;
   return `<span><b>Baaki:</b> ₹0</span>`;
 }
-let custSearch='', custCat='';
+const isVendor=c=>c&&c.partyType==='vendor';
+const PICK=()=>CUSTOMERS.filter(c=>!isVendor(c)).sort((a,b)=>a.name.localeCompare(b.name));
+let custSearch='', custCat='', custType='', custSrc='';
 function renderCustomers(){
   const el=document.getElementById('sec-customers');
   if(!READY){el.innerHTML=loadingBlock();return;}
   const q=custSearch.toLowerCase();
-  let list=CUSTOMERS.filter(c=>(!custCat||c.category===custCat)&&(!q||(c.name+' '+(c.partyNo||'')+' '+(c.phone||'')+' '+(c.gstin||'')).toLowerCase().includes(q)))
+  let list=CUSTOMERS.filter(c=>(!custCat||c.category===custCat)&&(!custType||(c.partyType||'customer')===custType)&&(!custSrc||(custSrc==='manual'?!c.source:!!c.source))&&(!q||(c.name+' '+(c.partyNo||'')+' '+(c.phone||'')+' '+(c.gstin||'')).toLowerCase().includes(q)))
     .sort((a,b)=>a.name.localeCompare(b.name));
-  const totalOut=CUSTOMERS.reduce((s,c)=>s+Math.max(0,partyBalance(c)),0);
+  const totalOut=PICK().reduce((s,c)=>s+Math.max(0,partyBalance(c)),0);
+  const vendorOut=CUSTOMERS.filter(isVendor).reduce((s,c)=>s+Math.max(0,partyBalance(c)),0);
+  const nCust=PICK().length, nVend=CUSTOMERS.length-nCust;
   el.innerHTML=`
     <div class="section-head">
-      <div><div class="section-title">Parties</div><div class="section-sub">${CUSTOMERS.length} part${CUSTOMERS.length===1?'y':'ies'} · baaki ${fmtMoney(totalOut)}</div></div>
-      <button class="btn btn-primary" onclick="openCustomerForm()">${ICON.plus} Add Party</button>
+      <div><div class="section-title">Parties</div><div class="section-sub">${nCust} customers · baaki ${fmtMoney(totalOut)}${nVend?` · ${nVend} vendors · dena ${fmtMoney(vendorOut)}`:''}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">${isManager()?`<button class="btn btn-ghost" onclick="openImportForm()">Import (Excel)</button>`:''}<button class="btn btn-primary" onclick="openCustomerForm()">${ICON.plus} Add Party</button></div>
     </div>
     <div class="toolbar">
       <input class="search-input" id="custSearchInput" placeholder="Naam, party no, phone, GST..." value="${esc(custSearch)}" oninput="custSearch=this.value;rr(renderCustomers)">
+      <select class="filter-select" onchange="custType=this.value;renderCustomers()"><option value="">Customer + Vendor</option><option value="customer" ${custType==='customer'?'selected':''}>Sirf customers</option><option value="vendor" ${custType==='vendor'?'selected':''}>Sirf vendors</option></select>
+      <select class="filter-select" onchange="custSrc=this.value;renderCustomers()"><option value="">Har source</option><option value="import" ${custSrc==='import'?'selected':''}>Import kiye hue</option><option value="manual" ${custSrc==='manual'?'selected':''}>Haath se bane</option></select>
       <select class="filter-select" onchange="custCat=this.value;renderCustomers()">
         <option value="">Sab category</option>
         ${CAT.map(c=>`<option value="${c.v}" ${custCat===c.v?'selected':''}>${c.l}</option>`).join('')}
@@ -1085,10 +1094,10 @@ function renderCustomers(){
       <div class="row-top">
         <div>
           <div class="row-title">${esc(c.name)}</div>
-          <div class="row-sub">${esc(c.partyNo||'')}${c.contact?' · '+esc(c.contact):''}</div>
+          <div class="row-sub">${esc(c.partyNo||'')}${c.contact?' · '+esc(c.contact):''}${c.city?' · '+esc(c.city):''}</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
-          ${catPlate(c.category)}
+          ${isVendor(c)?'<span class="plate amber">Vendor</span>':catPlate(c.category)}${c.source?`<span class="plate gray" title="${esc(c.source)} se import">${esc(c.source.split(' ')[0])}</span>`:''}
           <div class="row-actions">
             <button class="icon-btn" aria-label="Edit party" onclick="openCustomerForm('${c.id}')">${ICON.edit}</button>
             <button class="icon-btn" aria-label="Delete party" onclick="deleteCustomer('${c.id}')">${ICON.trash}</button>
@@ -1096,7 +1105,7 @@ function renderCustomers(){
         </div>
       </div>
       <div class="row-meta">
-        ${balHtml(partyBalance(c))}
+        ${balHtmlFor(c)}
         ${c.phone?`<span><b>Phone:</b> ${esc(c.phone)}</span>`:''}
         ${c.gstin?`<span><b>GST:</b> ${esc(c.gstin)}</span>`:''}
         ${disc?`<span><b>Discount:</b> ${esc(disc)}</span>`:''}
@@ -1139,6 +1148,8 @@ function openCustomerForm(id){
   document.getElementById('modalTitle').textContent=editing?'Edit Party':'Add Party';
   document.getElementById('modalBody').innerHTML=`
     <div class="field"><label for="f_name">Name / Company *</label><input id="f_name" value="${esc(editing?.name)}" placeholder="e.g. Suresh Auto Components"></div>
+    <div class="field"><label for="f_ptype">Party type</label><select id="f_ptype"><option value="customer" ${!isVendor(editing)?'selected':''}>Customer (humein dena hai)</option><option value="vendor" ${isVendor(editing)?'selected':''}>Vendor (humein dena hai unko)</option></select></div>
+    ${editing&&editing.source?`<div class="login-hint" style="margin:0 0 10px;">${esc(editing.source)} se import hui${editing.importedAt?' · '+fmtDate(editing.importedAt.slice(0,10)):''}${editing.sourceCreated?' · wahan banai gayi: '+esc(editing.sourceCreated):''}${editing.gstType?' · '+esc(editing.gstType):''}${editing.creditPeriod?' · credit '+editing.creditPeriod+' din':''}</div>`:''}
     <div class="field-row">
       <div class="field"><label for="f_category">Category</label><select id="f_category">${CAT.map(c=>`<option value="${c.v}" ${(editing?editing.category:'regular')===c.v?'selected':''}>${c.l}</option>`).join('')}</select></div>
       <div class="field"><label for="f_contact">Contact Person</label><input id="f_contact" value="${esc(editing?.contact)}"></div>
@@ -1171,6 +1182,7 @@ async function saveCustomer(id){
     id:id||crypto.randomUUID(),
     name,
     category:document.getElementById('f_category').value,
+    partyType:document.getElementById('f_ptype').value,
     contact:document.getElementById('f_contact').value.trim(),
     phone:document.getElementById('f_phone').value.trim(),
     email:document.getElementById('f_email').value.trim(),
@@ -1284,7 +1296,7 @@ function openOrderForm(id){
       <div class="field"><label for="f_jobNo">Job No</label><input id="f_jobNo" value="${esc(editing?editing.jobNo:nextJobNo())}" ${editing?'':'readonly'}></div>
       <div class="field"><label for="f_status">Status</label><select id="f_status">${ORDER_STATUSES.map(s=>`<option value="${s.v}" ${editing&&editing.status===s.v?'selected':''}>${s.v}</option>`).join('')}</select></div>
     </div>
-    <div class="field"><label for="f_customerId">Customer * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ nayi party</a></label><select id="f_customerId">${CUSTOMERS.map(c=>`<option value="${c.id}" ${editing&&editing.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label for="f_customerId">Customer * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ nayi party</a></label><select id="f_customerId">${PICK().map(c=>`<option value="${c.id}" ${editing&&editing.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
     <div class="field"><label for="f_dieId">Die *</label><select id="f_dieId">${DIES.map(d=>`<option value="${d.id}" ${editing&&editing.dieId===d.id?'selected':''}>${esc(d.dieNo)} — ${esc(d.name)}</option>`).join('')}</select></div>
     <div class="field-row">
       <div class="field"><label for="f_qtyOrdered">Qty Ordered</label><input id="f_qtyOrdered" type="number" inputmode="numeric" min="0" value="${editing?editing.qtyOrdered:''}"></div>
@@ -1398,7 +1410,7 @@ function openCuttingForm(id){
       <div class="field"><label for="f_qty">Qty Cut *</label><input id="f_qty" type="number" inputmode="numeric" min="0" value="${editing?editing.qty:''}"></div>
     </div>
     <div class="field"><label for="f_dieId">Die *</label><select id="f_dieId">${DIES.map(d=>`<option value="${d.id}" ${editing&&editing.dieId===d.id?'selected':''}>${esc(d.dieNo)} — ${esc(d.name)}</option>`).join('')}</select></div>
-    <div class="field"><label for="f_customerId">Customer * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ nayi party</a></label><select id="f_customerId">${CUSTOMERS.map(c=>`<option value="${c.id}" ${editing&&editing.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label for="f_customerId">Customer * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ nayi party</a></label><select id="f_customerId">${PICK().map(c=>`<option value="${c.id}" ${editing&&editing.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
     <div class="field"><label for="f_orderId">Job (optional)</label><select id="f_orderId"><option value="">Koi job nahi</option>${JOBS.map(o=>{const cu=CUSTOMERS.find(x=>x.id===o.customerId);return `<option value="${o.id}" ${editing&&editing.orderId===o.id?'selected':''}>${esc(o.jobNo)} — ${esc(cu?cu.name:'')}</option>`;}).join('')}</select></div>
     <div class="field"><label for="f_operator">Operator / Worker</label><input id="f_operator" list="operatorList" value="${esc(editing?.operator)}" placeholder="e.g. Ramesh"><datalist id="operatorList">${uniqueVals(CUTTING,'operator').map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
     <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes">${esc(editing?.notes)}</textarea></div>
@@ -1526,7 +1538,7 @@ function openDesignForm(id){
     </div>
     <div class="field"><label for="f_designerName">Designer Name *</label><input id="f_designerName" list="designerList" value="${esc(editing?.designerName)}" placeholder="e.g. Pooja"><datalist id="designerList">${uniqueVals(DESIGNS,'designerName').map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
     <div class="field"><label for="f_designName">Design Name *</label><input id="f_designName" value="${esc(editing?.designName)}" placeholder="e.g. Bracket v3 layout"></div>
-    <div class="field"><label for="f_customerId">Customer <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ nayi party</a></label><select id="f_customerId"><option value="">No customer link</option>${CUSTOMERS.map(c=>`<option value="${c.id}" ${editing&&editing.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label for="f_customerId">Customer <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ nayi party</a></label><select id="f_customerId"><option value="">No customer link</option>${PICK().map(c=>`<option value="${c.id}" ${editing&&editing.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
     <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes">${esc(editing?.notes)}</textarea></div>
   `;
   document.getElementById('modalSaveBtn').onclick=()=>saveDesign(id);
@@ -1626,7 +1638,7 @@ function openPaymentForm(id,pre){
       <div class="field"><label for="f_date">Date</label><input id="f_date" type="date" value="${editing?editing.date:todayISO()}"></div>
       <div class="field"><label for="f_amount">Amount (₹) *</label><input id="f_amount" type="number" inputmode="decimal" min="0" value="${editing?editing.amount:(pre.amount||'')}"></div>
     </div>
-    <div class="field"><label for="f_customerId">Customer * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ nayi party</a></label><select id="f_customerId" onchange="fillPayInvoices()">${CUSTOMERS.map(c=>`<option value="${c.id}" ${(editing?editing.customerId:pre.customerId)===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label for="f_customerId">Customer * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ nayi party</a></label><select id="f_customerId" onchange="fillPayInvoices()">${PICK().map(c=>`<option value="${c.id}" ${(editing?editing.customerId:pre.customerId)===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
     <div class="field-row">
       <div class="field"><label for="f_mode">Mode</label><select id="f_mode">${PAY_MODES.map(m=>`<option value="${m}" ${editing&&editing.mode===m?'selected':''}>${m}</option>`).join('')}</select></div>
       <div class="field"><label for="f_invoiceId">Invoice (optional)</label><select id="f_invoiceId"></select></div>
@@ -1964,7 +1976,7 @@ function openJobForm(id){
   document.getElementById('modalTitle').textContent=e?'Edit Job '+e.jobNo:'New Job';
   document.getElementById('modalBody').innerHTML=`
     <div class="field"><label for="f_customerId">Party * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ nayi party</a></label>
-      <select id="f_customerId">${CUSTOMERS.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(c=>`<option value="${c.id}" ${e&&e.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+      <select id="f_customerId">${PICK().map(c=>`<option value="${c.id}" ${e&&e.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
     <div class="field-row">
       <div class="field"><label for="f_date">Date</label><input id="f_date" type="date" value="${e?e.date:todayISO()}"></div>
       <div class="field"><label for="f_status">Status</label><select id="f_status">${STAGES.map(s=>`<option ${(e?e.status:'New Order')===s?'selected':''}>${s}</option>`).join('')}</select></div>
@@ -2271,7 +2283,7 @@ function openInvoiceForm(){
   if(!CUSTOMERS.length){showToast('Pehle ek party jodo (Parties tab).',true);return;}
   document.getElementById('modalTitle').textContent='New Invoice';
   document.getElementById('modalBody').innerHTML=`
-    <div class="field"><label for="f_customerId">Party *</label><select id="f_customerId" onchange="invPartyChanged()">${CUSTOMERS.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label for="f_customerId">Party *</label><select id="f_customerId" onchange="invPartyChanged()">${PICK().map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
     <div class="field"><label for="f_date">Invoice date</label><input id="f_date" type="date" value="${todayISO()}"></div>
     <div><div class="group-label" style="margin:0 0 6px;">Jobs (jo abhi bill nahi hui)</div><div id="invJobs"></div></div>
     <div class="field-row">
@@ -2362,7 +2374,7 @@ function dayReport(d){
   const cutLog=CUTTING.filter(c=>c.date===d), designLog=DESIGNS.filter(x=>x.date===d);
   const cutLogQty=cutLog.reduce((s,c)=>s+(Number(c.qty)||0),0), designLogQty=designLog.reduce((s,x)=>s+(Number(x.qty)||1),0);
   const pendingJobs=JOBS.filter(j=>j.status!=='Delivered');
-  const pendingParties=CUSTOMERS.map(c=>({name:c.name,bal:partyBalance(c)})).filter(x=>x.bal>0.004).sort((a,b)=>b.bal-a.bal);
+  const pendingParties=PICK().map(c=>({name:c.name,bal:partyBalance(c)})).filter(x=>x.bal>0.004).sort((a,b)=>b.bal-a.bal);
   return {d,cutLog,designLog,cutLogQty,designLogQty,jobs,T,byParty,byOp,delivered,invs,billed,pays,collected,modes,exps,expTotal,pendingJobs,pendingParties,pendingTotal:r2(pendingParties.reduce((s,x)=>s+x.bal,0))};
 }
 function repTable(head,rows,right){return `<table><tr>${head.map((x,i)=>`<th class="${right.includes(i)?'r':''}">${esc(x)}</th>`).join('')}</tr>${rows.length?rows.map(r=>`<tr>${r.map((x,i)=>`<td class="${right.includes(i)?'r':''}">${esc(String(x))}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${head.length}" class="muted">Kuch nahi</td></tr>`}</table>`;}
@@ -2667,6 +2679,77 @@ async function deleteDrawing(id){
   const {error}=await sb.from('dieshop_drawings').delete().eq('id',id);
   if(error){showToast(error.message,true);return;}
   await fetchFinance(); renderAll(); showToast('Delete ho gaya.');
+}
+
+/* ===================== EXCEL IMPORT (parties) ===================== */
+let IMP=null;
+const normName=s=>String(s||'').replace(/\s+/g,' ').trim().toLowerCase();
+const cl=v=>String(v==null?'':v).replace(/\s+/g,' ').trim();
+function parsePartyRows(rows,label){
+  const out=[], seen=new Set(); let skipped=0;
+  rows.forEach(x=>{
+    const name=cl(x['Business Name']); if(!name){skipped++;return;}
+    const k=normName(name); if(seen.has(k)){skipped++;return;} seen.add(k);
+    const vendor=cl(x['Party Type']).toLowerCase()==='vendor';
+    const cbRaw=Number(x['Closing Balance']); const a=Math.abs(isFinite(cbRaw)?cbRaw:0), t=cl(x['Closing Balance Type']);
+    const ob=t==='Receivable'?(vendor?-a:a):t==='Payable'?(vendor?a:-a):0;
+    const street=cl(x['Billing Street']), city=cl(x['Billing City']), st=cl(x['Billing State Name']), pin=cl(x['Billing Pincode']);
+    const addr=[street,city,st,pin].filter(Boolean).join(', ');
+    const ship=[cl(x['Shipping Street']),cl(x['Shipping City']),cl(x['Shipping State Name']),cl(x['Shipping Pincode'])].filter(Boolean).join(', ');
+    const cp=Number(x['Credit Period']), cll=Number(x['Credit Limit']);
+    const gt=cl(x['GST Type']);
+    out.push({name,party_type:vendor?'vendor':'customer',category:(gt==='Consumer'||k.startsWith('walk-in'))?'walkin':'regular',
+      contact:cl(x['Contact Name']),phone:(cl(x['Mobile'])||cl(x['Phone'])).replace(/[^0-9+]/g,''),email:cl(x['Email']),address:addr,gstin:cl(x['GSTIN']).toUpperCase(),pan:cl(x['PAN']).toUpperCase(),gst_type:gt,
+      city,state:st,pincode:pin,shipping_address:ship===addr?'':ship,opening_balance:Math.round(ob*100)/100,credit_period:cp>0?Math.round(cp):null,credit_limit:cll>0?cll:null,
+      source:label,source_created:cl(x['Created At']),active:cl(x['Is Active']).toLowerCase()!=='false',notes:label+' se import'});
+  });
+  const t=s=>{const m=String(s.source_created).match(/^(\d\d)-(\d\d)-(\d{4}) (\d\d):(\d\d) (AM|PM)$/);if(!m)return 0;let H=+m[4]%12+(m[6]==='PM'?12:0);return Date.UTC(+m[3],+m[2]-1,+m[1],H,+m[5]);};
+  out.sort((a,b)=>t(a)-t(b));
+  return {rows:out,skipped};
+}
+function openImportForm(){
+  IMP=null;
+  document.getElementById('modalTitle').textContent='Parties import (Excel)';
+  document.getElementById('modalBody').innerHTML=`
+    <div class="field"><label for="imp_label">Source ka naam (label)</label><input id="imp_label" value="Zybra Accounting"><div class="login-hint" style="margin-top:4px;">Har import ki hui party par ye label dikhega, taaki pata rahe ki data kahan se aaya.</div></div>
+    <div class="field"><label for="imp_file">Excel file (.xlsx) chuno</label><input id="imp_file" type="file" accept=".xlsx,.xls,.csv" onchange="impPick(this)"></div>
+    <div id="impPreview" class="login-hint">Zybra ki Parties export file chuno. Pehle preview dikhega, tabhi import hoga.</div>`;
+  const b=document.getElementById('modalSaveBtn'); b.textContent='Import karo'; b.disabled=true; b.onclick=impRun;
+  openModal();
+}
+async function impPick(inp){
+  const f=inp.files[0], pv=document.getElementById('impPreview'), btn=document.getElementById('modalSaveBtn'); IMP=null; btn.disabled=true; if(!f) return;
+  if(typeof XLSX==='undefined'){pv.textContent='Excel reader load nahi hua. Internet check karke dobara kholo.';return;}
+  try{
+    const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}); const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+    if(!rows.length||!('Business Name' in rows[0])){pv.innerHTML='<b style="color:var(--red)">Ye Parties export file nahi lag rahi.</b> "Business Name" column nahi mila.';return;}
+    const label=document.getElementById('imp_label').value.trim()||'Import';
+    const P=parsePartyRows(rows,label), have=new Map(CUSTOMERS.map(c=>[normName(c.name),c]));
+    const fresh=P.rows.filter(r=>!have.has(normName(r.name))), dup=P.rows.filter(r=>have.has(normName(r.name)));
+    const cust=fresh.filter(r=>r.party_type==='customer'), ven=fresh.filter(r=>r.party_type==='vendor');
+    const sum=(a,f)=>Math.round(a.filter(f).reduce((s,r)=>s+r.opening_balance,0)*100)/100;
+    IMP={fresh,dup,label};
+    pv.innerHTML=`<b>${P.rows.length} parties file mein.</b><br>Naye: <b>${fresh.length}</b> (customers ${cust.length}, vendors ${ven.length})<br>Pehle se hain (sirf khali details bhari jayengi, balance nahi badlega): <b>${dup.length}</b>${P.skipped?`<br>Chhodi gayi (naam khali ya double): ${P.skipped}`:''}<br><br>Customers ka baaki (humein milna): <b>${fmtMoney(sum(cust,r=>r.opening_balance>0))}</b><br>Customers ka advance: <b>${fmtMoney(-sum(cust,r=>r.opening_balance<0))}</b><br>Vendors ko dena: <b>${fmtMoney(sum(ven,r=>r.opening_balance>0))}</b><br>Bina phone ke: ${fresh.filter(r=>!r.phone).length}<br><br>Ye balance "opening balance" ban jayega, aaj se naye bill aur payments uske upar judenge.`;
+    btn.disabled=!(fresh.length||dup.length);
+  }catch(e){pv.textContent='File padh nahi payi: '+((e&&e.message)||e);}
+}
+async function impRun(){
+  if(!IMP) return; const btn=document.getElementById('modalSaveBtn'); btn.disabled=true; const now=new Date().toISOString();
+  try{
+    let done=0;
+    for(let i=0;i<IMP.fresh.length;i+=100){
+      const chunk=IMP.fresh.slice(i,i+100).map(r=>Object.assign({},r,{imported_at:now}));
+      const {error}=await sb.from('dieshop_parties').insert(chunk); if(error) throw error; done+=chunk.length; btn.textContent='Import ho raha hai '+done+'/'+IMP.fresh.length;
+    }
+    const have=new Map(CUSTOMERS.map(c=>[normName(c.name),c])); let upd=0;
+    for(const r of IMP.dup){
+      const c=have.get(normName(r.name)); const patch={source:r.source,source_created:r.source_created,imported_at:now};
+      [['gstin','gstin'],['address','address'],['city','city'],['state','state'],['pincode','pincode'],['gst_type','gstType'],['pan','pan'],['phone','phone'],['email','email'],['contact','contact']].forEach(([col,key])=>{if(!c[key]&&r[col]) patch[col]=r[col];});
+      const {error}=await sb.from('dieshop_parties').update(patch).eq('id',c.id); if(error) throw error; upd++;
+    }
+    await fetchCol('customers'); closeModal(); renderAll(); showToast(IMP.fresh.length+' nayi parties import hui, '+upd+' update.');
+  }catch(e){ showToast((e&&e.message)||'Import nahi hua.',true); await fetchCol('customers'); renderAll(); }
+  finally{ btn.disabled=false; btn.textContent='Save'; }
 }
 
 /* ===================== MODAL ===================== */
