@@ -2164,9 +2164,10 @@ function renderGallery(){
 let INVOICES=[], SETTINGS={};
 const r2=n=>Math.round((Number(n)||0)*100)/100;
 function invPaid(i){return r2(PAYMENTS.filter(p=>p.invoiceId===i.id).reduce((s,p)=>s+(Number(p.amount)||0),0));}
-function invDue(i){return r2(i.total-invPaid(i));}
+function invDue(i){if(i.source) return 0; return r2(i.total-invPaid(i));}
 function invState(i){
   if(i.status==='cancelled') return {l:'Cancelled',c:'gray'};
+  if(i.source) return {l:'Zybra',c:'gray'};
   const d=invDue(i); if(d<=0) return {l:'Paid',c:'green'};
   return invPaid(i)>0?{l:'Partial',c:'amber'}:{l:'Unpaid',c:'red'};
 }
@@ -2176,7 +2177,7 @@ async function fetchInvoices(){
   META.invoices={};
   INVOICES=ir.map(i=>{META.invoices[i.id]={by:i.updated_by_name,at:i.updated_at};
     return {id:i.id,invoiceNo:i.invoice_no,customerId:i.party_id,date:i.invoice_date,subtotal:Number(i.subtotal)||0,discountType:i.discount_type,discountValue:Number(i.discount_value)||0,
-      discountAmount:Number(i.discount_amount)||0,taxPercent:Number(i.tax_percent)||0,taxAmount:Number(i.tax_amount)||0,total:Number(i.total)||0,status:i.status,notes:i.notes,createdAt:i.created_at,lines:byInv[i.id]||[]};});
+      discountAmount:Number(i.discount_amount)||0,taxPercent:Number(i.tax_percent)||0,taxAmount:Number(i.tax_amount)||0,total:Number(i.total)||0,status:i.status,notes:i.notes,createdAt:i.created_at,source:i.source||'',lines:byInv[i.id]||[]};});
 }
 async function fetchSettings(){
   const {data}=await sb.from('dieshop_settings').select('*');
@@ -2273,10 +2274,10 @@ function renderInvoices(){
   el.innerHTML=`
     <div class="section-head">
       <div><div class="section-title">Invoices</div><div class="section-sub">${live.length} invoice${live.length===1?'':'s'} · billed ${fmtMoney(totBilled)} · invoice baaki ${fmtMoney(totDue)}</div></div>
-      <button class="btn btn-primary" onclick="openInvoiceForm()">${ICON.plus} New Invoice</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">${isManager()?`<button class="btn btn-ghost" onclick="openInvoiceImport()">Import (Excel)</button>`:''}<button class="btn btn-primary" onclick="openInvoiceForm()">${ICON.plus} New Invoice</button></div>
     </div>
     <div class="toolbar">
-      <select class="filter-select" onchange="invFilter=this.value;renderInvoices()"><option value="">Sab</option>${['Unpaid','Partial','Paid','Cancelled'].map(s=>`<option ${invFilter===s?'selected':''}>${s}</option>`).join('')}</select>
+      <select class="filter-select" onchange="invFilter=this.value;renderInvoices()"><option value="">Sab</option>${['Unpaid','Partial','Paid','Cancelled','Zybra'].map(s=>`<option ${invFilter===s?'selected':''}>${s}</option>`).join('')}</select>
       <input class="search-input" id="invSearchInput" placeholder="Invoice no, party..." value="${esc(invSearch)}" oninput="invSearch=this.value;rr(renderInvoices)">
     </div>
     <div class="data-list" id="invList"></div>`;
@@ -2847,6 +2848,93 @@ async function downloadBackup(kind){
     if(st) st.textContent='Backup nahi bana: '+((e&&e.message)||e);
     showToast('Backup nahi bana.',true);
   }finally{ btns.forEach(b=>b.disabled=false); }
+}
+
+/* ===================== EXCEL IMPORT (invoices) ===================== */
+let IMPI=null;
+function xlDate(v){
+  if(typeof v==='number'&&isFinite(v)){const d=new Date(Math.round((v-25569)*86400000));return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0');}
+  if(v instanceof Date){return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0')+'-'+String(v.getDate()).padStart(2,'0');}
+  return cl(v).slice(0,10);
+}
+function parseInvoiceRows(rows,label){
+  const groups=new Map(); let skipped=0;
+  rows.forEach((x,idx)=>{
+    const no=cl(x['Invoice No']), contact=cl(x['Contact Name']), date=xlDate(x['Date']);
+    if(!no||!contact||!/^\d{4}-\d{2}-\d{2}$/.test(date)){skipped++;return;}
+    const k=no+'|'+normName(contact)+'|'+date;
+    let g=groups.get(k); if(!g){g={no,contact,date,idx,lines:[],tax:Number(x['Tax Total'])||0,total:Number(x['Total'])||0};groups.set(k,g);}
+    const name=cl(x['Item Name']), desc=cl(x['Description']);
+    const qty=Math.max(1,Math.round(Number(x['Qty'])||1)), rate=Number(x['Rate'])||0;
+    g.lines.push({description:(name+(desc?' · '+desc:'')+(rate?' @ '+rate:'')).slice(0,200)||'Item',qty,amount:Math.max(0,Math.round((Number(x['Item Taxable Amount'])||0)*100)/100)});
+  });
+  const arr=[...groups.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.idx-b.idx);
+  const seen={}, out=[]; let renamed=0;
+  arr.forEach(g=>{
+    const n=seen[g.no]=(seen[g.no]||0)+1;
+    const no=n===1?g.no:g.no+'-'+String.fromCharCode(64+n);
+    if(n>1) renamed++;
+    let L=g.lines.reduce((s,l)=>s+l.amount,0); L=Math.round(L*100)/100;
+    let disc=Math.round((L+g.tax-g.total)*100)/100, lines=g.lines.slice(), sub=L;
+    if(Math.abs(disc)<0.005) disc=0;
+    if(disc<0){lines.push({description:'Adjustment',qty:1,amount:-disc});sub=Math.round((L-disc)*100)/100;disc=0;}
+    const base=Math.round((sub-disc)*100)/100;
+    const taxPct=g.tax>0&&base>0?Math.min(100,Math.round(g.tax/base*10000)/100):0;
+    out.push({invoice_no:no,orig_no:g.no,contact:g.contact,invoice_date:g.date,subtotal:sub,discount_amount:disc,tax_percent:taxPct,tax_amount:g.tax,total:g.total,
+      notes:label+' se import · asli no. '+g.no+(n>1?' (same no. dobara aaya, '+String.fromCharCode(64+n)+' laga)':''),created_at:g.date+'T12:00:00+05:30',lines});
+  });
+  return {invoices:out,skipped,renamed};
+}
+function openInvoiceImport(){
+  IMPI=null;
+  document.getElementById('modalTitle').textContent='Invoices import (Excel)';
+  document.getElementById('modalBody').innerHTML=`
+    <div class="field"><label for="impi_label">Source ka naam (label)</label><input id="impi_label" value="Zybra Accounting"></div>
+    <div class="field"><label for="impi_file">Invoices Excel (.xlsx) chuno</label><input id="impi_file" type="file" accept=".xlsx,.xls,.csv" onchange="impiPick(this)"></div>
+    <div id="impiPreview" class="login-hint">Pehle Parties import kar lo, phir ye. Preview dikhega, tabhi import hoga.</div>`;
+  const b=document.getElementById('modalSaveBtn'); b.style.display=''; b.textContent='Import karo'; b.disabled=true; b.onclick=impiRun;
+  openModal();
+}
+async function impiPick(inp){
+  const f=inp.files[0], pv=document.getElementById('impiPreview'), btn=document.getElementById('modalSaveBtn'); IMPI=null; btn.disabled=true; if(!f) return;
+  if(typeof XLSX==='undefined'){pv.textContent='Excel reader load nahi hua. Internet check karke dobara kholo.';return;}
+  try{
+    const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}); const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+    if(!rows.length||!('Invoice No' in rows[0])||!('Contact Name' in rows[0])){pv.innerHTML='<b style="color:var(--red)">Ye Invoices export file nahi lag rahi.</b> "Invoice No" ya "Contact Name" column nahi mila.';return;}
+    const label=document.getElementById('impi_label').value.trim()||'Import';
+    const P=parseInvoiceRows(rows,label), have=new Map(CUSTOMERS.map(c=>[normName(c.name),c]));
+    const known=new Set(INVOICES.map(i=>i.invoiceNo));
+    const fresh=P.invoices.filter(i=>!known.has(i.invoice_no)), dup=P.invoices.length-fresh.length;
+    const unmatched=[...new Set(fresh.filter(i=>!have.has(normName(i.contact))).map(i=>i.contact))];
+    const sum=(a,k)=>Math.round(a.reduce((s,i)=>s+i[k],0)*100)/100;
+    const dates=fresh.map(i=>i.invoice_date).sort();
+    const tooMany=unmatched.length>5;
+    IMPI={fresh,unmatched,label};
+    pv.innerHTML=`<b>${P.invoices.length} invoices file mein.</b><br>Naye: <b>${fresh.length}</b>${dup?` · pehle se hain, chhodi jayengi: ${dup}`:''}${P.renamed?`<br>Same number dobara aaya, B/C laga: ${P.renamed}`:''}${P.skipped?`<br>Chhodi (date/naam khali): ${P.skipped}`:''}<br>${dates.length?'Dates: <b>'+fmtDate(dates[0])+'</b> se <b>'+fmtDate(dates[dates.length-1])+'</b><br>':''}Total billed: <b>${fmtMoney(sum(fresh,'total'))}</b> (GST ${fmtMoney(sum(fresh,'tax_amount'))}, discount ${fmtMoney(sum(fresh,'discount_amount'))})<br><br>${tooMany?`<b style="color:var(--red)">${unmatched.length} parties app mein nahi mili (jaise ${esc(unmatched.slice(0,3).join(', '))}). Pehle Parties import karo, phir ye.</b>`:(unmatched.length?`App mein na milne wali ${unmatched.length} parties nayi ban jayengi: ${esc(unmatched.join(', '))}<br><br>`:'')}Har party ka opening balance isi total se kam hoga, to <b>party ka baaki wahi rahega jo Zybra ke Closing Balance se aaya tha</b>. Ye invoices "Zybra" history ke taur par dikhenge, unka baaki alag se nahi gina jayega.`;
+    btn.disabled=tooMany||!fresh.length;
+  }catch(e){pv.textContent='File padh nahi payi: '+((e&&e.message)||e);}
+}
+async function impiRun(){
+  if(!IMPI) return; const btn=document.getElementById('modalSaveBtn'); btn.disabled=true;
+  try{
+    if(IMPI.unmatched.length){
+      const now=new Date().toISOString();
+      const {error}=await sb.from('dieshop_parties').insert(IMPI.unmatched.map(n=>({name:n.replace(/\s+/g,' ').trim(),party_type:'customer',category:'regular',source:IMPI.label,imported_at:now,notes:IMPI.label+' se import'})));
+      if(error) throw error;
+      await fetchCol('customers');
+    }
+    const byName=new Map(CUSTOMERS.map(c=>[normName(c.name),c.id]));
+    const items=IMPI.fresh.map(i=>Object.assign({},i,{party_id:byName.get(normName(i.contact))}));
+    const miss=items.filter(i=>!i.party_id); if(miss.length) throw new Error('Party nahi mili: '+miss[0].contact);
+    let ins=0,skp=0;
+    for(let i=0;i<items.length;i+=50){
+      const chunk=items.slice(i,i+50).map(({contact,orig_no,...rest})=>rest);
+      const {data,error}=await sb.rpc('dieshop_import_invoices',{p:{label:IMPI.label,invoices:chunk}}); if(error) throw error;
+      ins+=(data&&data.inserted)||0; skp+=(data&&data.skipped)||0; btn.textContent='Import ho raha hai '+Math.min(i+50,items.length)+'/'+items.length;
+    }
+    await Promise.all([fetchCol('customers'),fetchInvoices()]); closeModal(); renderAll(); showToast(ins+' invoices import hue'+(skp?', '+skp+' pehle se thi':'')+'.');
+  }catch(e){ showToast((e&&e.message)||'Import nahi hua.',true); await Promise.all([fetchCol('customers'),fetchInvoices()]).catch(()=>{}); renderAll(); }
+  finally{ btn.disabled=false; btn.textContent='Save'; }
 }
 
 /* ===================== MODAL ===================== */
