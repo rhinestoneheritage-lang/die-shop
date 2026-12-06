@@ -134,6 +134,13 @@
   .brand-text{min-width:0;}
   .brand-text .name{font-family:var(--font-display);font-size:18px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;line-height:1;white-space:nowrap;}
   .brand-text .tag{font-size:10.5px;color:var(--header-soft);letter-spacing:.02em;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .sync-pill{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:11.5px;font-weight:600;color:var(--header-fg);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.12);padding:5px 10px;border-radius:20px;white-space:nowrap;flex-shrink:0;cursor:pointer;font-variant-numeric:tabular-nums;}
+  .sync-pill .dot{width:8px;height:8px;border-radius:50%;background:#3ecf8e;flex-shrink:0;}
+  .sync-pill.saving .dot{background:#f5b942;animation:syncpulse 1s ease-in-out infinite;}
+  .sync-pill.off .dot{background:#f5b942;}
+  .sync-pill.err{background:rgba(255,93,93,.28);border-color:rgba(255,93,93,.5);}
+  .sync-pill.err .dot{background:#ff5d5d;}
+  @keyframes syncpulse{50%{opacity:.3;}}
   .today-pill{font-size:11.5px;font-weight:600;color:var(--header-fg);background:rgba(255,255,255,.1);padding:5px 10px;border-radius:20px;white-space:nowrap;flex-shrink:0;font-variant-numeric:tabular-nums;}
 
   /* ---------- Nav tabs ---------- */
@@ -465,7 +472,7 @@ main{padding-top:22px;}
       <div class="tag">Tool &amp; Die Shop Management</div>
     </div>
   </div>
-  <div class="header-right"><div class="today-pill" id="todayPill"></div><button class="user-btn" id="userBtn" onclick="openAccount()" aria-label="Account"></button></div>
+  <div class="header-right"><button class="sync-pill" id="syncPill" onclick="syncTap()" title="Data ka status"><span class="dot"></span><span id="syncTxt">Synced</span></button><div class="today-pill" id="todayPill"></div><button class="user-btn" id="userBtn" onclick="openAccount()" aria-label="Account"></button></div>
 </header>
 
 <nav class="tabs" id="tabs"></nav>
@@ -597,6 +604,46 @@ const SB_URL='https://rsgioitxwijedffrjito.supabase.co';
 const SB_KEY='sb_publishable_Le2efyGVTixAxEtJF8tK-w_GwncPKy5';
 const MAIL_DOMAIN='dieshop.rhstockandbill.in';
 const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'dietrack-auth'}});
+
+/* ===================== SYNC STATUS ===================== */
+const SYNC={pending:0,err:'',pullFail:0,lastPull:0,lastOk:0};
+function hhmm(t){const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+function syncUI(){
+  const pill=document.getElementById('syncPill'),tx=document.getElementById('syncTxt'); if(!pill||!tx) return;
+  let cls='',txt='',tip='';
+  if(!navigator.onLine){cls='off';txt='Offline';tip='Internet nahi hai. Jo likhoge wo save nahi hoga.';}
+  else if(SYNC.pending>0){cls='saving';txt='Saving…';tip='Save ho raha hai, page band mat karo.';}
+  else if(SYNC.err){cls='err';txt='Save nahi hua';tip='Pichla save fail hua: '+SYNC.err+'. Dabao aur dobara try karo.';}
+  else if(SYNC.pullFail>=2){cls='err';txt='Sync atka';tip='Naya data nahi aa raha. Dabao refresh ke liye.';}
+  else{const t=Math.max(SYNC.lastPull,SYNC.lastOk);txt=t?'Synced '+hhmm(t):'Synced';tip='Data server se mila hua hai. Dabao refresh ke liye.';}
+  pill.className='sync-pill '+cls; tx.textContent=txt; pill.title=tip;
+}
+function syncStart(){SYNC.pending++;syncUI();}
+function syncDone(err){SYNC.pending=Math.max(0,SYNC.pending-1);if(err){SYNC.err=String(err.message||err).slice(0,120);}else{SYNC.lastOk=Date.now();SYNC.err='';}syncUI();}
+async function syncTap(){
+  SYNC.err=''; syncUI();
+  const ok=await forceRefresh();
+  showToast(ok?'Data refresh ho gaya.':'Refresh nahi hua. Internet check karo.',!ok);
+}
+window.addEventListener('online',syncUI); window.addEventListener('offline',syncUI);
+window.addEventListener('beforeunload',e=>{if(SYNC.pending>0){e.preventDefault();e.returnValue='';}});
+(function(){
+  const track=q=>{
+    if(!q||typeof q.then!=='function') return q;
+    const th=q.then; let on=false;
+    q.then=function(res,rej){
+      if(!on){on=true;syncStart();}
+      return th.call(q,r=>{syncDone(r&&r.error);return res?res(r):r;},e=>{syncDone(e);if(rej) return rej(e);throw e;});
+    };
+    return q;
+  };
+  const _from=sb.from.bind(sb);
+  sb.from=function(t){const b=_from(t);['insert','upsert','update','delete'].forEach(m=>{const f=b[m];if(typeof f==='function') b[m]=function(...a){return track(f.apply(this,a));};});return b;};
+  const _rpc=sb.rpc.bind(sb);
+  sb.rpc=function(n,a,o){const q=_rpc(n,a,o);return /save|create|cancel|close|reopen|add_worker|set_/.test(n)?track(q):q;};
+  const _st=sb.storage.from.bind(sb.storage);
+  sb.storage.from=function(b){const s=_st(b);if(typeof s.upload==='function'){const u=s.upload;s.upload=function(...a){return track(u.apply(this,a));};}return s;};
+})();
 const COLS=['dies','customers','orders','maintenance','cutting','designs','payments'];
 const FORM_COL={Die:'dies',Customer:'customers',Job:'jobs',Invoice:'invoices',Expense:'expenses',Capital:'capital',Drawing:'drawings',Order:'orders',Maint:'maintenance',Cutting:'cutting',Design:'designs',Payment:'payments'};
 let ME=null, READY=false, slow=false, subErr='', writing=0, CHAN=null, POLL=null;
@@ -660,7 +707,12 @@ async function fetchCol(col){
 }
 async function refreshAll(){
   if(document.hidden||writing>0||!ME) return;
-  try{ await Promise.all([...COLS.map(fetchCol),fetchJobs(),fetchProfiles(),fetchInvoices(),fetchSettings(),fetchFinance()]); subErr=''; updateStatus(); scheduleRender(); }catch(e){}
+  try{ await Promise.all([...COLS.map(fetchCol),fetchJobs(),fetchProfiles(),fetchInvoices(),fetchSettings(),fetchFinance()]); subErr=''; SYNC.pullFail=0; SYNC.lastPull=Date.now(); updateStatus(); scheduleRender(); syncUI(); }catch(e){ SYNC.pullFail++; syncUI(); }
+}
+async function forceRefresh(){
+  if(!ME) return false;
+  try{ await Promise.all([...COLS.map(fetchCol),fetchJobs(),fetchProfiles(),fetchInvoices(),fetchSettings(),fetchFinance()]); subErr=''; SYNC.pullFail=0; SYNC.lastPull=Date.now(); updateStatus(); scheduleRender(); syncUI(); return true; }
+  catch(e){ SYNC.pullFail++; syncUI(); return false; }
 }
 function applyTableChange(col,p){
   const T=TABLES[col];
@@ -695,8 +747,9 @@ async function startData(){
   READY=false; subErr=''; updateStatus(); renderAll();
   const slowTimer=setTimeout(()=>{slow=true;updateStatus();},10000);
   try{ await Promise.all([...COLS.map(fetchCol),fetchJobs(),fetchProfiles(),fetchInvoices(),fetchSettings(),fetchFinance()]); READY=true; }
-  catch(e){ subErr='load'; READY=true; }
-  clearTimeout(slowTimer); slow=false;
+  catch(e){ subErr='load'; READY=true; SYNC.pullFail++; }
+  if(!subErr){ SYNC.lastPull=Date.now(); SYNC.pullFail=0; }
+  clearTimeout(slowTimer); slow=false; syncUI();
   updateStatus(); renderAll();
   CHAN=sb.channel('dieshop-rt').on('postgres_changes',{event:'*',schema:'public',table:'dieshop_records'},applyChange)
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_parties'},p=>applyTableChange('customers',p))
@@ -2752,6 +2805,50 @@ async function impRun(){
   finally{ btn.disabled=false; btn.textContent='Save'; }
 }
 
+/* ===================== BACKUP ===================== */
+const BK_TABLES=[['parties','id'],['payments','id'],['jobs','id'],['job_items','id'],['job_images','id'],['invoices','id'],['invoice_lines','id'],['expenses','id'],['capital','id'],['drawings','id'],['profit_closings','month'],['settings','key'],['records','id'],['profiles','user_id'],['audit_log','id']];
+async function backupFetch(t,ord){
+  const rows=[];
+  for(let from=0;;from+=1000){
+    const {data,error}=await sb.from('dieshop_'+t).select('*').order(ord).range(from,from+999);
+    if(error) throw new Error(t+': '+error.message);
+    rows.push(...data); if(data.length<1000) break;
+  }
+  return rows;
+}
+function lastBackupText(){
+  try{ const v=localStorage.getItem('dietrack:lastBackup'); if(v) return 'Pichla backup (is browser se): '+new Date(v).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}); }catch(e){}
+  return 'Is browser se abhi tak backup nahi liya.';
+}
+async function downloadBackup(kind){
+  if(!isOwner()){showToast('Backup sirf owner le sakta hai.',true);return;}
+  if(kind==='xlsx'&&typeof XLSX==='undefined'){showToast('Excel reader load nahi hua. Internet check karo.',true);return;}
+  const btns=[...document.querySelectorAll('.bk-btn')]; btns.forEach(b=>b.disabled=true);
+  const st=document.getElementById('bkStatus'); if(st) st.textContent='Data ikattha ho raha hai…';
+  try{
+    const data={},counts={};
+    for(const [t,o] of BK_TABLES){ if(st) st.textContent='Le raha hoon: '+t; data[t]=await backupFetch(t,o); counts[t]=data[t].length; }
+    const stamp=todayISO(), total=Object.values(counts).reduce((a,b)=>a+b,0);
+    if(kind==='json'){
+      const blob=new Blob([JSON.stringify({app:'DieTrack',exportedAt:new Date().toISOString(),exportedBy:ME.username,counts,note:'Photos ki files isme nahi hain, sirf unki list. Photos Supabase storage mein hain.',data})],{type:'application/json'});
+      const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='DieTrack-Backup-'+stamp+'.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    }else{
+      const wb=XLSX.utils.book_new();
+      for(const [t] of BK_TABLES){
+        const rows=data[t].map(r=>{const o={};Object.keys(r).forEach(k=>{const v=r[k];o[k]=(v!==null&&typeof v==='object')?JSON.stringify(v):v;});return o;});
+        XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows.length?rows:[{}]),t.slice(0,31));
+      }
+      XLSX.writeFile(wb,'DieTrack-Backup-'+stamp+'.xlsx');
+    }
+    try{ localStorage.setItem('dietrack:lastBackup',new Date().toISOString()); }catch(e){}
+    if(st) st.textContent='Ho gaya: '+BK_TABLES.length+' tables, '+total+' rows. Parties '+counts.parties+', invoices '+counts.invoices+', payments '+counts.payments+'.';
+    showToast('Backup download ho gaya.');
+  }catch(e){
+    if(st) st.textContent='Backup nahi bana: '+((e&&e.message)||e);
+    showToast('Backup nahi bana.',true);
+  }finally{ btns.forEach(b=>b.disabled=false); }
+}
+
 /* ===================== MODAL ===================== */
 function openModal(){document.getElementById('modalSaveBtn').style.display='';document.getElementById('overlay').classList.add('open');document.body.style.overflow='hidden';}
 function closeModal(){document.getElementById('overlay').classList.remove('open');document.body.style.overflow='';}
@@ -2864,6 +2961,8 @@ function openAccount(){
     <div><div class="row-title">${esc(ME.display_name)}</div><div class="row-sub">${esc(ME.username)} · ${esc(ROLE_LABEL[ME.role]||ME.role)}</div></div>
     <div class="acct-actions">
       ${ownMail()?`<button class="btn btn-ghost" onclick="openPasswordForm()">Change password</button>`:''}
+      ${isOwner()?`<div class="login-hint" style="margin:6px 0 0;"><b>Backup (poora data)</b><br>${esc(lastBackupText())}<br>Hafte mein ek baar lo, aur file Google Drive ya pen drive mein rakho. Photos ki files isme nahi hain, wo Supabase storage mein safe hain.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-ghost bk-btn" onclick="downloadBackup('json')">Backup (JSON)</button><button class="btn btn-ghost bk-btn" onclick="downloadBackup('xlsx')">Backup (Excel)</button></div><div class="login-hint" id="bkStatus" style="margin:0;"></div>`:''}
       <button class="btn btn-danger" onclick="logout()">Log out</button>
     </div>`;
   openModal();
