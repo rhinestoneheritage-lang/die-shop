@@ -743,6 +743,17 @@ function applyChange(p){
   }
   scheduleRender();
 }
+let LAST_BK='';
+async function autoBackup(){
+  if(!isManager()) return;
+  try{
+    const {data,error}=await sb.rpc('dieshop_take_backup',{p_min_hours:20});
+    if(error) throw error;
+    if(data&&!data.skipped){LAST_BK='Auto backup abhi liya gaya ('+Object.values(data.counts||{}).reduce((a,b)=>a+b,0)+' records)';}
+    else if(data&&data.last){LAST_BK='Last auto backup: '+new Date(data.last).toLocaleString('en-IN');}
+    const st=document.getElementById('bkStatus'); if(st&&LAST_BK) st.textContent=LAST_BK;
+  }catch(e){console.warn('autoBackup',e);}
+}
 async function startData(){
   READY=false; subErr=''; updateStatus(); renderAll();
   const slowTimer=setTimeout(()=>{slow=true;updateStatus();},10000);
@@ -751,6 +762,7 @@ async function startData(){
   if(!subErr){ SYNC.lastPull=Date.now(); SYNC.pullFail=0; }
   clearTimeout(slowTimer); slow=false; syncUI();
   updateStatus(); renderAll();
+  autoBackup();
   CHAN=sb.channel('dieshop-rt').on('postgres_changes',{event:'*',schema:'public',table:'dieshop_records'},applyChange)
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_parties'},p=>applyTableChange('customers',p))
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_payments'},p=>applyTableChange('payments',p))
@@ -3102,7 +3114,7 @@ function openAccount(){
     <div class="acct-actions">
       ${ownMail()?`<button class="btn btn-ghost" onclick="openPasswordForm()">Change password</button>`:''}
       ${isOwner()?`<div class="login-hint" style="margin:6px 0 0;"><b>Backup (poora data)</b><br>${esc(lastBackupText())}<br>Hafte mein ek baar lo, aur file Google Drive ya pen drive mein rakho. Photos ki files isme nahi hain, wo Supabase storage mein safe hain.</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-ghost bk-btn" onclick="downloadBackup('json')">Backup (JSON)</button><button class="btn btn-ghost bk-btn" onclick="downloadBackup('xlsx')">Backup (Excel)</button></div><div class="login-hint" id="bkStatus" style="margin:0;"></div>`:''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-ghost bk-btn" onclick="downloadBackup('json')">Backup (JSON)</button><button class="btn btn-ghost bk-btn" onclick="downloadBackup('xlsx')">Backup (Excel)</button></div><div class="login-hint" id="bkStatus" style="margin:0;">${esc(LAST_BK||"Auto backup: har 20 ghante me, app kholte hi (14 copy rakhi jati hain)")}</div>`:''}
       <button class="btn btn-danger" onclick="logout()">Log out</button>
     </div>`;
   openModal();
