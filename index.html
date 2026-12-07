@@ -1932,7 +1932,7 @@ async function fetchJobs(){
   });
   META.jobs={};
   JOBS=jr.map(j=>{META.jobs[j.id]={by:j.updated_by_name,at:j.updated_at};
-    return {id:j.id,jobNo:j.job_no,customerId:j.party_id,date:j.job_date,operator:j.operator,status:j.status,notes:j.notes,invoiceId:j.invoice_id||'',createdAt:j.created_at,items:itemsByJob[j.id]||[]};});
+    return {id:j.id,jobNo:j.job_no,customerId:j.party_id,date:j.job_date,operator:j.operator,status:j.status,notes:j.notes,invoiceId:j.invoice_id||'',deliveryDate:j.delivery_date||'',createdAt:j.created_at,items:itemsByJob[j.id]||[]};});
 }
 async function fetchProfiles(){
   const {data}=await sb.from('dieshop_profiles').select('display_name,active');
@@ -2005,14 +2005,15 @@ document.addEventListener('keydown',e=>{
 });
 
 /* ----- Jobs list ----- */
-let jobSearch='', jobFilter='', jobDate='';
+let jobSearch='', jobFilter='', jobDate='', jobLateOnly=false;
+function jobLate(j){return !!j.deliveryDate&&j.deliveryDate<todayISO()&&!['Delivered','Closed'].includes(j.status);}
 function renderJobs(){
   const el=document.getElementById('sec-jobs');
   if(!READY){el.innerHTML=loadingBlock();return;}
   const q=jobSearch.toLowerCase();
   const list=JOBS.filter(j=>{
     const text=(j.jobNo+' '+partyName(j.customerId)+' '+(j.operator||'')+' '+j.items.map(i=>i.designName).join(' ')).toLowerCase();
-    return (!jobFilter||j.status===jobFilter)&&(!jobDate||j.date===jobDate)&&(!q||text.includes(q));
+    return (!jobFilter||j.status===jobFilter)&&(!jobDate||j.date===jobDate)&&(!jobLateOnly||jobLate(j))&&(!q||text.includes(q));
   }).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||''));
   el.innerHTML=`
     <div class="section-head">
@@ -2023,6 +2024,7 @@ function renderJobs(){
       <input class="date-filter" type="date" value="${jobDate}" onchange="jobDate=this.value;renderJobs()" aria-label="Date">
       <button class="chip-btn ${jobDate===todayISO()?'on':''}" onclick="jobDate='${todayISO()}';renderJobs()">Today</button>
       <button class="chip-btn ${jobDate===''?'on':''}" onclick="jobDate='';renderJobs()">All</button>
+      <button class="chip-btn ${jobLateOnly?'on':''}" onclick="jobLateOnly=!jobLateOnly;if(jobLateOnly)jobDate='';renderJobs()">Delivery late (${JOBS.filter(jobLate).length})</button>
       <select class="filter-select" onchange="jobFilter=this.value;renderJobs()"><option value="">Sab status</option>${STAGES.map(s=>`<option ${jobFilter===s?'selected':''}>${s}</option>`).join('')}</select>
       <input class="search-input" id="jobSearchInput" placeholder="Job no, party, design, operator..." value="${esc(jobSearch)}" oninput="jobSearch=this.value;rr(renderJobs)">
     </div>
@@ -2054,6 +2056,7 @@ function renderJobs(){
       <div class="thumbs">${thumbs}</div>
       <div class="row-meta">
         ${j.operator?`<span><b>Operator:</b> ${esc(j.operator)}</span>`:''}
+        ${j.deliveryDate?`<span class="${jobLate(j)?'overdue':''}"><b>Delivery:</b> ${fmtDate(j.deliveryDate)}${jobLate(j)?' (late)':''}</span>`:''}
         <span class="plate ${jobCut(j)>=jobQty(j)&&jobQty(j)>0?'green':'steel'}"><b>Kati:</b> ${jobCutTxt(j)}</span><span class="fin"><b>Charges:</b> ${fmtMoney(t.all)}</span>
         <span class="fin">Design ${fmtMoney(t.d)} · Cutting ${fmtMoney(t.c)}${t.o?' · Other '+fmtMoney(t.o):''}</span>
       </div>
@@ -2096,10 +2099,17 @@ function openJobForm(id){
       <div class="field"><label for="f_date">Date</label><input id="f_date" type="date" value="${e?e.date:todayISO()}"></div>
       <div class="field"><label for="f_status">Status</label><select id="f_status">${STAGES.map(s=>`<option ${(e?e.status:'New Order')===s?'selected':''}>${s}</option>`).join('')}</select></div>
     </div>
+    <div class="field"><label for="f_delivery">Delivery date (kab tak dena hai)</label><input id="f_delivery" type="date" value="${e?(e.deliveryDate||''):''}">
+      <div class="team-actions" style="margin-top:6px;">${[['Kal',1],['3 din',3],['1 hafta',7],['15 din',15]].map(([l,n])=>`<button type="button" class="chip-btn" onclick="setDelivery(${n})">${l}</button>`).join('')}</div></div>
     <div class="field"><label for="f_operator">Operator</label><input id="f_operator" list="opList" value="${esc(e?e.operator:(ME?ME.display_name:''))}"><datalist id="opList">${ops.map(o=>`<option value="${esc(o)}">`).join('')}</datalist></div>
     <div class="group-label" style="margin:4px 0 0;">Die items</div>
+    <div class="item-box" style="border-style:dashed;text-align:center;">
+      <div class="row-sub" style="margin-bottom:8px;">Order ki photos ek saath chuno — har photo ka alag die item ban jayega aur naam apne aap likha jayega (aap badal sakte ho).</div>
+      <span class="btn btn-primary filebtn">Photos chuno (ek saath kai)<input type="file" accept="image/*" multiple onchange="batchJobImgs(this)"></span>
+      <div id="ocrStat" class="row-sub" style="margin-top:6px;"></div>
+    </div>
     <div id="jobItems" style="display:flex;flex-direction:column;gap:10px;"></div>
-    <button type="button" class="btn btn-ghost" onclick="addJobItem()">${ICON.plus} Aur die item</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn btn-ghost" onclick="addJobItem()">${ICON.plus} Aur die item</button><button type="button" class="btn btn-ghost" onclick="copyFirstItem()">Pehle item ka rate sabko lagao</button></div>
     <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes">${esc(e?e.notes:'')}</textarea></div>`;
   document.getElementById('modalSaveBtn').onclick=()=>saveJob();
   openModal(); renderJobItems();
@@ -2130,6 +2140,56 @@ function renderJobItems(){
       </div>
     </div>`).join('');
   hydrateImages();
+}
+function setDelivery(n){const d=new Date(); d.setDate(d.getDate()+n); document.getElementById('f_delivery').value=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());}
+function copyFirstItem(){
+  const f=JF.items[0]; if(!f||JF.items.length<2){showToast('Kam se kam do item chahiye.',true);return;}
+  JF.items.slice(1).forEach(it=>{it.dieSize=f.dieSize;it.qty=f.qty;it.service=f.service;it.designingCharge=f.designingCharge;it.cuttingCharge=f.cuttingCharge;it.otherCharge=f.otherCharge;});
+  renderJobItems(); showToast('Pehle item ka size, qty aur rate sabko laga diya.');
+}
+function nameFromFile(fn){
+  let n=String(fn||'').replace(/\.[a-z0-9]+$/i,'').replace(/[_\-]+/g,' ').trim();
+  if(!n||/^(img|image|photo|dsc|pxl|screenshot|whatsapp|wa|\d)/i.test(n)||/^[\d\s().]+$/.test(n)||n.length<3) return '';
+  return n.replace(/\b\w/g,c=>c.toUpperCase()).slice(0,40);
+}
+let _tess=null;
+function loadTess(){
+  if(window.Tesseract) return Promise.resolve(window.Tesseract);
+  if(_tess) return _tess;
+  _tess=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';sc.onload=()=>res(window.Tesseract);sc.onerror=()=>{_tess=null;rej(new Error('ocr load'));};document.head.appendChild(sc);});
+  return _tess;
+}
+async function ocrName(blob){
+  try{
+    const T=await loadTess();
+    const r=await Promise.race([T.recognize(blob,'eng'),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),25000))]);
+    const lines=String(r.data.text||'').split(/\n+/).map(x=>x.replace(/[^A-Za-z0-9 &'-]/g,' ').replace(/\s+/g,' ').trim()).filter(x=>x.replace(/[^A-Za-z]/g,'').length>=3);
+    return (lines[0]||'').slice(0,40);
+  }catch(e){return '';}
+}
+async function batchJobImgs(input){
+  const files=[...input.files]; input.value=''; if(!files.length) return;
+  const empty=JF.items.length===1&&!JF.items[0].designName&&!JF.items[0].images.length;
+  if(empty) JF.items=[];
+  const added=[]; let n=JF.items.length;
+  for(const f of files){
+    const blob=await compressImage(f);
+    if(!blob){showToast('Ek image ka format chalta nahi (JPG/PNG/WebP lein).',true);continue;}
+    n++; const it=newJobItem(); const fn=nameFromFile(f.name);
+    it.designName=fn||('Design '+n); it.auto=fn?'file':'seq'; it.autoName=it.designName; it.images.push({blob,preview:URL.createObjectURL(blob)});
+    JF.items.push(it); added.push(it);
+  }
+  if(!JF.items.length) JF.items=[newJobItem()];
+  renderJobItems();
+  const st=document.getElementById('ocrStat');
+  let k=0;
+  for(const it of added){
+    if(it.auto==='file') continue;
+    k++; if(st) st.textContent='Photo '+k+'/'+added.length+' se naam padh rahe hain…';
+    const nm=await ocrName(it.images[0].blob);
+    if(nm&&it.designName===it.autoName&&JF.items.includes(it)){it.designName=nm;it.autoName=nm;renderJobItems();}
+  }
+  if(st) st.textContent=added.length+' photo jud gayi. Naam check kar lo, galat ho to badal do.';
 }
 function addJobItem(){JF.items.push(newJobItem());renderJobItems();}
 function removeJobItem(i){
@@ -2174,7 +2234,7 @@ async function saveJob(){
         uploaded.push(path); g.path=path;
       }
     }
-    const payload={id:JF.id,party_id:party,job_date:document.getElementById('f_date').value||todayISO(),
+    const payload={id:JF.id,party_id:party,job_date:document.getElementById('f_date').value||todayISO(),delivery_date:document.getElementById('f_delivery').value||'',
       operator:document.getElementById('f_operator').value.trim(),status:document.getElementById('f_status').value,
       notes:document.getElementById('f_notes').value.trim(),
       items:JF.items.map(it=>({id:it.id,design_name:String(it.designName).trim(),die_size:String(it.dieSize||'').trim(),qty:parseInt(it.qty,10),service:it.service,
