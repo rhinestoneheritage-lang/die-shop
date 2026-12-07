@@ -1336,6 +1336,7 @@ async function quickParty(ev){
   const ok=await setList('dieshop:customers',CUSTOMERS);
   if(!ok){CUSTOMERS=CUSTOMERS.filter(c=>c.id!==obj.id);return;}
   const o=document.createElement('option'); o.value=obj.id; o.textContent=name; sel.appendChild(o); sel.value=obj.id;
+  if(typeof invPartyChanged==='function'&&document.getElementById('invJobs')) invPartyChanged();
   showToast('Party add ho gayi.');
 }
 
@@ -2460,12 +2461,13 @@ async function cancelInvoice(id){
 
 /* ----- New invoice from jobs ----- */
 function openInvoiceForm(){
-  if(!CUSTOMERS.length){showToast('Pehle ek party jodo (Parties tab).',true);return;}
+  INVL=[{d:'',q:1,r:''}];
   document.getElementById('modalTitle').textContent='New Invoice';
   document.getElementById('modalBody').innerHTML=`
-    <div class="field"><label for="f_customerId">Party *</label><select id="f_customerId" onchange="invPartyChanged()">${PICK().map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label for="f_customerId">Party * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ nayi party</a></label><select id="f_customerId" onchange="invPartyChanged()">${PICK().map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
     <div class="field"><label for="f_date">Invoice date</label><input id="f_date" type="date" value="${todayISO()}"></div>
     <div><div class="group-label" style="margin:0 0 6px;">Jobs (jo abhi bill nahi hui)</div><div id="invJobs"></div></div>
+    <div><div class="group-label" style="margin:0 0 6px;">Items (bina job ke seedha daalo)</div><div id="invLines"></div><button type="button" class="btn btn-ghost btn-sm" onclick="invAddLine()">+ Item jodo</button></div>
     <div class="field-row">
       <div class="field"><label for="f_dtype">Discount type</label><select id="f_dtype" onchange="invPreview()"><option value="percent">Percent (%)</option><option value="amount">Amount (₹)</option></select></div>
       <div class="field"><label for="f_dvalue">Discount</label><input id="f_dvalue" type="number" inputmode="decimal" min="0" step="any" value="0" oninput="invPreview()"></div>
@@ -2474,8 +2476,20 @@ function openInvoiceForm(){
     <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes"></textarea></div>
     <div class="card" id="invSummary"></div>`;
   document.getElementById('modalSaveBtn').onclick=saveInvoice;
-  openModal(); invPartyChanged();
+  openModal(); invPartyChanged(); invRenderLines();
 }
+let INVL=[];
+function invRenderLines(){
+  const el=document.getElementById('invLines'); if(!el) return;
+  el.innerHTML=INVL.map((x,i)=>`<div class="item-box" style="padding:8px;margin-bottom:6px;">
+    <div class="field" style="margin-bottom:6px;"><input placeholder="Item / design ka naam" value="${esc(x.d)}" oninput="INVL[${i}].d=this.value">
+    </div><div class="field-row" style="align-items:end;">
+    <div class="field"><label>Qty</label><input type="number" inputmode="numeric" min="1" value="${x.q}" oninput="INVL[${i}].q=this.value;invPreview()"></div>
+    <div class="field"><label>Rate ₹</label><input type="number" inputmode="decimal" min="0" step="any" value="${x.r}" oninput="INVL[${i}].r=this.value;invPreview()"></div>
+    <button type="button" class="icon-btn" aria-label="Item hatao" onclick="INVL.splice(${i},1);invRenderLines();invPreview()">${ICON.trash}</button></div></div>`).join('');
+}
+function invAddLine(){INVL.push({d:'',q:1,r:''});invRenderLines();}
+function invLinesClean(){return INVL.filter(x=>String(x.d).trim()||Number(x.r)>0).map(x=>({description:String(x.d).trim(),qty:Math.max(1,parseInt(x.q,10)||1),rate:Number(x.r)||0}));}
 function invPartyChanged(){
   const pid=document.getElementById('f_customerId').value, c=CUSTOMERS.find(x=>x.id===pid);
   if(c){document.getElementById('f_dtype').value=c.discountType||'percent';document.getElementById('f_dvalue').value=c.discountValue||0;}
@@ -2485,18 +2499,22 @@ function invPartyChanged(){
 }
 function invSelected(){return [...document.querySelectorAll('.invjob:checked')].map(x=>x.value);}
 function invPreview(){
-  const ids=invSelected(), sub=r2(JOBS.filter(j=>ids.includes(j.id)).reduce((s,j)=>s+jobTotals(j).all,0));
+  const ids=invSelected(), sub=r2(JOBS.filter(j=>ids.includes(j.id)).reduce((s,j)=>s+jobTotals(j).all,0)+invLinesClean().reduce((s,l)=>s+l.qty*l.rate,0));
   const t=calcInv(sub,document.getElementById('f_dtype').value,Number(document.getElementById('f_dvalue').value)||0,Number(document.getElementById('f_tax').value)||0);
   document.getElementById('invSummary').innerHTML=`<div class="row-meta" style="flex-direction:column;gap:3px;margin:0;"><span><b>Subtotal:</b> ${fmtMoney(sub)}</span><span><b>Discount:</b> - ${fmtMoney(t.disc)}</span><span><b>Tax:</b> ${fmtMoney(t.taxAmt)}</span><span style="font-size:15px;"><b>Total: ${fmtMoney(t.total)}</b></span></div>`;
 }
 async function saveInvoice(){
   const pid=document.getElementById('f_customerId').value, ids=invSelected();
-  if(!ids.length){showToast('Kam se kam ek job chuno.',true);return;}
+  const lines=invLinesClean();
+  if(!pid){showToast('Pehle party chuno ya "+ nayi party" se jodo.',true);return;}
+  if(!ids.length&&!lines.length){showToast('Kam se kam ek job tick karo ya ek item daalo.',true);return;}
+  const badL=lines.find(l=>!l.description||l.rate<=0);
+  if(badL){showToast(!badL.description?'Item ka naam likho.':'Item "'+badL.description+'" ka rate daalo.',true);return;}
   const dv=Number(document.getElementById('f_dvalue').value)||0, dt=document.getElementById('f_dtype').value, tx=Number(document.getElementById('f_tax').value)||0;
   if(dv<0||tx<0||tx>100||(dt==='percent'&&dv>100)){showToast('Discount ya tax galat hai.',true);return;}
   const btn=document.getElementById('modalSaveBtn'); btn.disabled=true; btn.textContent='Ban rahi hai…';
   try{
-    const {data,error}=await sb.rpc('dieshop_create_invoice',{p:{party_id:pid,job_ids:ids,invoice_date:document.getElementById('f_date').value||todayISO(),discount_type:dt,discount_value:dv,tax_percent:tx,notes:document.getElementById('f_notes').value.trim()}});
+    const {data,error}=await sb.rpc('dieshop_create_invoice',{p:{party_id:pid,job_ids:ids,lines,invoice_date:document.getElementById('f_date').value||todayISO(),discount_type:dt,discount_value:dv,tax_percent:tx,notes:document.getElementById('f_notes').value.trim()}});
     if(error) throw error;
     await Promise.all([fetchJobs(),fetchInvoices()]); renderAll(); showToast('Invoice ban gayi.'); openInvoiceView(data);
   }catch(e){ showToast((e&&e.message)||'Invoice nahi bani. Internet check karein.',true); }
