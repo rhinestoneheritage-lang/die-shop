@@ -1468,6 +1468,16 @@ function jobQty(j){return (j.items||[]).reduce((s,i)=>s+(Number(i.qty)||0),0);}
 function jobCut(j){return CUTTING.filter(c=>c.orderId===j.id).reduce((s,c)=>s+(Number(c.qty)||0),0);}
 function jobCutTxt(j){const q=jobQty(j),c=jobCut(j);return c+'/'+q+(c>=q&&q>0?' ✓':'');}
 function cutJobPick(){const j=JOBS.find(x=>x.id===document.getElementById('f_orderId').value); if(!j) return; const cs=document.getElementById('f_customerId'); if(cs&&[...cs.options].some(o=>o.value===j.customerId)) cs.value=j.customerId; const q=document.getElementById('f_qty'); if(q&&!q.value){const left=jobQty(j)-jobCut(j); if(left>0) q.value=left;}}
+function cutSummary(list){
+  if(!list.length) return '';
+  const by={}, ops={}; let amt=0;
+  list.forEach(c=>{const t=c.cutType||'—'; by[t]=(by[t]||0)+(Number(c.qty)||0); const o=c.operator||'—'; ops[o]=(ops[o]||0)+(Number(c.qty)||0); amt+=(Number(c.rate)||0)*(Number(c.qty)||0);});
+  return `<div class="row-meta" style="margin:0 0 10px;gap:14px;">${Object.entries(by).map(([t,n])=>`<span><b>${esc(t)}:</b> ${n} pcs</span>`).join('')}${Object.entries(ops).map(([o,n])=>`<span>${esc(o)}: ${n}</span>`).join('')}<span class="fin"><b>Kaam ki value:</b> ${fmtMoney(r2(amt))}</span></div>`;
+}
+function openImgViewer(path){
+  document.getElementById('modalTitle').textContent='Photo'; document.getElementById('modalBody').innerHTML=`<img data-path="${esc(path)}" style="width:100%;border-radius:10px" alt="">`;
+  document.getElementById('modalSaveBtn').style.display='none'; openModal(); hydrateImages();
+}
 function renderCutting(){
   const el=document.getElementById('sec-cutting');
   if(!READY){el.innerHTML=loadingBlock();return;}
@@ -1481,7 +1491,7 @@ function renderCutting(){
   el.innerHTML=`
     <div class="section-head">
       <div><div class="section-title">Daily Cutting Log</div><div class="section-sub">${list.length} entr${list.length===1?'y':'ies'} · ${totalQty} pcs ${cuttingDate?'on '+fmtDateShort(cuttingDate):'total'}</div></div>
-      <button class="btn btn-primary" onclick="openCuttingForm()" ${!DIES.length||!CUSTOMERS.length?'disabled title="Add a die and customer first"':''}>${ICON.plus} Log Cutting</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">${isManager()?`<button class="btn btn-ghost" onclick="openRates()">Rates set karo</button>`:''}<button class="btn btn-primary" onclick="openCuttingForm()" ${!CUSTOMERS.length?'disabled title="Pehle ek party jodo"':''}>${ICON.plus} Log Cutting</button></div>
     </div>
     <div class="toolbar">
       <input class="date-filter" type="date" value="${cuttingDate}" onchange="cuttingDate=this.value;renderCutting()" aria-label="Filter by date">
@@ -1489,11 +1499,12 @@ function renderCutting(){
       <button class="chip-btn ${cuttingDate===''?'on':''}" onclick="cuttingDate='';renderCutting()">All</button>
       <input class="search-input" id="cuttingSearchInput" placeholder="Search die, customer, operator..." value="${esc(cuttingSearch)}" oninput="cuttingSearch=this.value;rr(renderCutting)">
     </div>
+    ${cutSummary(list)}
     <div class="data-list" id="cuttingList"></div>
   `;
   const listEl=document.getElementById('cuttingList');
-  if(!DIES.length||!CUSTOMERS.length){
-    listEl.innerHTML=`<div class="empty-state">${ICON.box}<div class="et">Add a die and a customer first</div><div class="es">Each cutting entry needs a die and a customer.</div></div>`;
+  if(!CUSTOMERS.length){
+    listEl.innerHTML=`<div class="empty-state">${ICON.box}<div class="et">Pehle ek party jodo</div><div class="es">Har cutting entry kisi party ki hoti hai (Parties tab).</div></div>`;
     return;
   }
   if(!list.length){
@@ -1507,11 +1518,11 @@ function renderCutting(){
     <div class="row-card">
       <div class="row-top">
         <div>
-          <div class="row-title">${esc(die?die.dieNo+' — '+die.name:'Unknown die')}</div>
+          <div class="row-title">${esc(die?die.dieNo+' — '+die.name:(c.cutType?c.cutType+' cutting':'Die'))}</div>
           <div class="row-sub">${esc(cust?cust.name:'Unknown customer')}${order?' · '+esc(order.jobNo)+' (kati '+jobCutTxt(order)+')':''}</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
-          <span class="plate steel">${c.qty} pcs</span>
+          ${c.cutType?`<span class="plate ${c.cutType==='Laser'?'amber':c.cutType==='CNC'?'green':'gray'}">${esc(c.cutType)}</span>`:''}<span class="plate steel">${c.qty} pcs</span>
           <div class="row-actions">
             <button class="icon-btn" aria-label="Edit entry" onclick="openCuttingForm('${c.id}')">${ICON.edit}</button>
             <button class="icon-btn" aria-label="Delete entry" onclick="deleteCutting('${c.id}')">${ICON.trash}</button>
@@ -1521,13 +1532,24 @@ function renderCutting(){
       <div class="row-meta">
         <span><b>Date:</b> ${fmtDate(c.date)}</span>
         ${c.operator?`<span><b>Operator:</b> ${esc(c.operator)}</span>`:''}
+        ${c.rate?`<span class="fin"><b>Rate:</b> ${fmtMoney(c.rate)} × ${c.qty} = <b>${fmtMoney(r2(c.rate*c.qty))}</b></span>`:''}
       </div>
+      ${c.photo?`<div class="thumbs"><img class="thumb" data-path="${esc(c.photo)}" alt="die photo" onclick="openImgViewer('${esc(c.photo)}')"></div>`:''}
       ${c.notes?`<div class="row-meta" style="margin-top:4px;">${esc(c.notes)}</div>`:''}
     </div>`;
   }).join('');
 }
+let CUTPH={blob:null,preview:''};
+async function cutPhoto(input){
+  const f=input.files[0]; input.value=''; if(!f) return;
+  const blob=await compressImage(f); if(!blob){showToast('Ye image format chalta nahi (JPG/PNG/WebP lein).',true);return;}
+  if(CUTPH.preview) URL.revokeObjectURL(CUTPH.preview);
+  CUTPH={blob,preview:URL.createObjectURL(blob)};
+  document.getElementById('cutPh').innerHTML=`<img class="thumb" src="${CUTPH.preview}" alt="">`;
+}
 function openCuttingForm(id){
-  if(!DIES.length||!CUSTOMERS.length){showToast('Add a die and a customer first.',true);return;}
+  if(!CUSTOMERS.length){showToast('Pehle ek party jodo.',true);return;}
+  CUTPH={blob:null,preview:''};
   const editing=id?CUTTING.find(c=>c.id===id):null;
   document.getElementById('modalTitle').textContent=editing?'Edit Cutting Entry':'Log Cutting';
   document.getElementById('modalBody').innerHTML=`
@@ -1535,7 +1557,9 @@ function openCuttingForm(id){
       <div class="field"><label for="f_date">Date</label><input id="f_date" type="date" value="${editing?editing.date:todayISO()}"></div>
       <div class="field"><label for="f_qty">Qty Cut *</label><input id="f_qty" type="number" inputmode="numeric" min="0" value="${editing?editing.qty:''}"></div>
     </div>
-    <div class="field"><label for="f_dieId">Die *</label><select id="f_dieId">${DIES.map(d=>`<option value="${d.id}" ${editing&&editing.dieId===d.id?'selected':''}>${esc(d.dieNo)} — ${esc(d.name)}</option>`).join('')}</select></div>
+    <div class="field"><label>Die ki photo * ${editing&&editing.photo?'(nayi daalo to badal jayegi)':''}</label><div class="team-actions"><span class="btn btn-ghost btn-sm filebtn">Camera<input type="file" accept="image/*" capture="environment" onchange="cutPhoto(this)"></span><span class="btn btn-ghost btn-sm filebtn">Gallery se<input type="file" accept="image/*" onchange="cutPhoto(this)"></span></div><div id="cutPh" style="margin-top:6px;">${editing&&editing.photo?`<img class="thumb" data-path="${esc(editing.photo)}" alt="">`:''}</div></div>
+    <div class="field"><label for="f_cutType">Cutting type *</label><select id="f_cutType">${CUT_TYPES.map(t=>`<option ${editing&&editing.cutType===t?'selected':''}>${t}</option>`).join('')}</select></div>
+    <div class="field"><label for="f_dieId">Die (inventory me ho to, warna khali chhodo)</label><select id="f_dieId"><option value="">— koi nahi —</option>${DIES.map(d=>`<option value="${d.id}" ${editing&&editing.dieId===d.id?'selected':''}>${esc(d.dieNo)} — ${esc(d.name)}</option>`).join('')}</select></div>
     <div class="field"><label for="f_customerId">Customer * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ nayi party</a></label><select id="f_customerId">${PICK().map(c=>`<option value="${c.id}" ${editing&&editing.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
     <div class="field"><label for="f_orderId">Job (optional)</label><select id="f_orderId" onchange="cutJobPick()"><option value="">Koi job nahi</option>${JOBS.filter(o=>o.status!=='Closed'&&o.status!=='Delivered'||(editing&&editing.orderId===o.id)).map(o=>{const cu=CUSTOMERS.find(x=>x.id===o.customerId);return `<option value="${o.id}" ${editing&&editing.orderId===o.id?'selected':''}>${esc(o.jobNo)} — ${esc(cu?cu.name:'')}</option>`;}).join('')}</select></div>
     <div class="field"><label for="f_operator">Operator / Worker</label><input id="f_operator" list="operatorList" value="${esc(editing?.operator)}" placeholder="e.g. Ramesh"><datalist id="operatorList">${uniqueVals(CUTTING,'operator').map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
@@ -1548,15 +1572,29 @@ async function saveCutting(id){
   const dieId=document.getElementById('f_dieId').value;
   const customerId=document.getElementById('f_customerId').value;
   const qty=Number(document.getElementById('f_qty').value)||0;
-  if(!dieId||!customerId||!qty){showToast('Die, customer and quantity are required.',true);return;}
+  if(!customerId||!qty){showToast('Party aur quantity zaroori hain.',true);return;}
   const editing=id?CUTTING.find(c=>c.id===id):null;
+  if(!CUTPH.blob&&!(editing&&editing.photo)){showToast('Die ki photo zaroori hai (Camera ya Gallery).',true);return;}
+  const cutType=document.getElementById('f_cutType').value;
+  let photo=editing?editing.photo||'':'';
+  const sb_=document.getElementById('modalSaveBtn'); sb_.disabled=true;
+  try{
+    if(CUTPH.blob){
+      const ext=CUTPH.blob.type==='image/png'?'png':CUTPH.blob.type==='image/webp'?'webp':'jpg';
+      const path='cutting/'+(id||'new')+'/'+crypto.randomUUID()+'.'+ext;
+      const {error}=await sb.storage.from(BUCKET).upload(path,CUTPH.blob,{contentType:CUTPH.blob.type||'image/jpeg'});
+      if(error) throw error; photo=path;
+    }
+  }catch(e){sb_.disabled=false;showToast('Photo upload nahi hui. Internet check karke dobara try karein.',true);return;}
+  sb_.disabled=false;
   const oldQty=editing?Number(editing.qty)||0:0;
   const oldOrderId=editing?editing.orderId:'';
   const orderId=document.getElementById('f_orderId').value||'';
   const obj={
     id:id||uid('cut'),
     date:document.getElementById('f_date').value||todayISO(),
-    dieId, customerId, orderId, qty,
+    dieId, customerId, orderId, qty, cutType, photo,
+    rate:editing&&editing.rate&&editing.cutType===cutType&&editing.customerId===customerId?editing.rate:rateFor(customerId,cutType),
     operator:document.getElementById('f_operator').value.trim(),
     notes:document.getElementById('f_notes').value.trim(),
     createdAt:editing?editing.createdAt:new Date().toISOString(),
@@ -1578,6 +1616,19 @@ async function deleteCutting(id){
 
 /* ===================== DESIGNS ===================== */
 let designDate=todayISO(), designSearch='';
+function dsgSummary(list){
+  if(!list.length) return '';
+  const by={}; list.forEach(d=>{by[d.designerName]=(by[d.designerName]||0)+(Number(d.qty)||1);});
+  return `<div class="row-meta" style="margin:0 0 10px;gap:14px;"><span><b>Corel me ready:</b> ${list.reduce((s,d)=>s+(Number(d.qty)||1),0)} design</span>${Object.entries(by).map(([n,c])=>`<span>${esc(n)}: ${c}</span>`).join('')}</div>`;
+}
+let DSGPH={blob:null,preview:''};
+async function dsgPhoto(input){
+  const f=input.files[0]; input.value=''; if(!f) return;
+  const blob=await compressImage(f); if(!blob){showToast('Ye image format chalta nahi (JPG/PNG/WebP lein).',true);return;}
+  if(DSGPH.preview) URL.revokeObjectURL(DSGPH.preview);
+  DSGPH={blob,preview:URL.createObjectURL(blob)};
+  document.getElementById('dsgPh').innerHTML=`<img class="thumb" src="${DSGPH.preview}" alt="">`;
+}
 function renderDesigns(){
   const el=document.getElementById('sec-designs');
   if(!READY){el.innerHTML=loadingBlock();return;}
@@ -1599,6 +1650,7 @@ function renderDesigns(){
       <button class="chip-btn ${designDate===''?'on':''}" onclick="designDate='';renderDesigns()">All</button>
       <input class="search-input" id="designSearchInput" placeholder="Search designer, design, customer..." value="${esc(designSearch)}" oninput="designSearch=this.value;rr(renderDesigns)">
     </div>
+    ${dsgSummary(list)}
     <div class="data-list" id="designsList"></div>
   `;
   const listEl=document.getElementById('designsList');
@@ -1624,6 +1676,7 @@ function renderDesigns(){
         </div>
       </div>
       <div class="row-meta"><span><b>Date:</b> ${fmtDate(d.date)}</span></div>
+      ${d.photo?`<div class="thumbs"><img class="thumb" data-path="${esc(d.photo)}" alt="design" onclick="openImgViewer('${esc(d.photo)}')"></div>`:''}
       ${d.notes?`<div class="row-meta" style="margin-top:4px;">${esc(d.notes)}</div>`:''}
     </div>`;
   }).join('');
@@ -1639,8 +1692,10 @@ function openDesignForm(id){
     <div class="field"><label for="f_designerName">Designer Name *</label><input id="f_designerName" list="designerList" value="${esc(editing?.designerName)}" placeholder="e.g. Pooja"><datalist id="designerList">${uniqueVals(DESIGNS,'designerName').map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
     <div class="field"><label for="f_designName">Design Name *</label><input id="f_designName" value="${esc(editing?.designName)}" placeholder="e.g. Bracket v3 layout"></div>
     <div class="field"><label for="f_customerId">Customer <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ nayi party</a></label><select id="f_customerId"><option value="">No customer link</option>${PICK().map(c=>`<option value="${c.id}" ${editing&&editing.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label>Design ki photo / Corel screenshot (optional)</label><div class="team-actions"><span class="btn btn-ghost btn-sm filebtn">Camera<input type="file" accept="image/*" capture="environment" onchange="dsgPhoto(this)"></span><span class="btn btn-ghost btn-sm filebtn">Gallery se<input type="file" accept="image/*" onchange="dsgPhoto(this)"></span></div><div id="dsgPh" style="margin-top:6px;">${editing&&editing.photo?`<img class="thumb" data-path="${esc(editing.photo)}" alt="">`:''}</div></div>
     <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes">${esc(editing?.notes)}</textarea></div>
   `;
+  DSGPH={blob:null,preview:''};
   document.getElementById('modalSaveBtn').onclick=()=>saveDesign(id);
   openModal();
 }
@@ -1649,7 +1704,16 @@ async function saveDesign(id){
   const designName=document.getElementById('f_designName').value.trim();
   if(!designerName||!designName){showToast('Designer name and design name are required.',true);return;}
   const editing=id?DESIGNS.find(d=>d.id===id):null;
+  let photo=editing?editing.photo||'':'';
+  if(DSGPH.blob){
+    const ext=DSGPH.blob.type==='image/png'?'png':DSGPH.blob.type==='image/webp'?'webp':'jpg';
+    const path='designs/'+(id||'new')+'/'+crypto.randomUUID()+'.'+ext;
+    const {error}=await sb.storage.from(BUCKET).upload(path,DSGPH.blob,{contentType:DSGPH.blob.type||'image/jpeg'});
+    if(error){showToast('Photo upload nahi hui. Internet check karke dobara try karein.',true);return;}
+    photo=path;
+  }
   const obj={
+    photo,
     id:id||uid('dsg'),
     date:document.getElementById('f_date').value||todayISO(),
     designerName, designName,
@@ -2321,9 +2385,50 @@ async function fetchInvoices(){
     return {id:i.id,invoiceNo:i.invoice_no,customerId:i.party_id,date:i.invoice_date,subtotal:Number(i.subtotal)||0,discountType:i.discount_type,discountValue:Number(i.discount_value)||0,
       discountAmount:Number(i.discount_amount)||0,taxPercent:Number(i.tax_percent)||0,taxAmount:Number(i.tax_amount)||0,total:Number(i.total)||0,status:i.status,notes:i.notes,createdAt:i.created_at,source:i.source||'',dueDate:i.due_date||'',lines:byInv[i.id]||[]};});
 }
+let RATES=[];
+const CUT_TYPES=['Laser','CNC','Other'];
 async function fetchSettings(){
   const {data}=await sb.from('dieshop_settings').select('*');
   SETTINGS={}; (data||[]).forEach(r=>{SETTINGS[r.key]=r.value;});
+  try{const rr_=await sb.from('dieshop_rates').select('*'); if(!rr_.error) RATES=rr_.data||[];}catch(e){}
+}
+function rateFor(pid,type){
+  const a=RATES.find(r=>r.party_id===pid&&r.cut_type===type)||RATES.find(r=>!r.party_id&&r.cut_type===type);
+  return a?Number(a.rate)||0:0;
+}
+function openRates(){
+  const defs=CUT_TYPES.map(t=>{const r=RATES.find(x=>!x.party_id&&x.cut_type===t);return `<div class="field-row" style="align-items:end;"><div class="field"><label>${t} — sab parties ka rate (₹ / piece)</label><input type="number" min="0" step="any" inputmode="decimal" id="rt_${t}" value="${r?r.rate:''}"></div></div>`;}).join('');
+  const sp=RATES.filter(r=>r.party_id).sort((a,b)=>partyName(a.party_id).localeCompare(partyName(b.party_id)));
+  document.getElementById('modalTitle').textContent='Cutting rates (sirf Hassan / Admin)';
+  document.getElementById('modalBody').innerHTML=`
+    <div class="row-sub">Worker ko rate nahi dikhta. Entry save hote hi us din ka rate entry me likh jata hai, baad me rate badalne se purani entries nahi badlengi.</div>
+    ${defs}
+    <div class="group-label" style="margin:6px 0 0;">Party ke alag rate</div>
+    <ul class="mini-list">${sp.length?sp.map(r=>`<li><span class="mtitle">${esc(partyName(r.party_id))} · ${r.cut_type}</span><span class="msub">${fmtMoney(r.rate)} <a href="#" onclick="event.preventDefault();delPartyRate('${r.id}')">hatao</a></span></li>`).join(''):'<li><span class="mtitle">Koi alag rate nahi</span></li>'}</ul>
+    <div class="field-row"><div class="field"><label>Party</label><select id="rt_party"><option value="">— chuno —</option>${PICK().map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label>Type</label><select id="rt_ptype">${CUT_TYPES.map(t=>`<option>${t}</option>`).join('')}</select></div>
+    <div class="field"><label>Rate ₹</label><input id="rt_prate" type="number" min="0" step="any" inputmode="decimal"></div></div>`;
+  document.getElementById('modalSaveBtn').style.display=''; document.getElementById('modalSaveBtn').onclick=saveRates; openModal();
+}
+async function saveRates(){
+  const rows=[];
+  CUT_TYPES.forEach(t=>{const v=document.getElementById('rt_'+t).value; if(v!==''&&Number(v)>=0) rows.push({party_id:null,cut_type:t,rate:Number(v)});});
+  const pp=document.getElementById('rt_party').value, pr=document.getElementById('rt_prate').value;
+  if(pp&&pr!=='') rows.push({party_id:pp,cut_type:document.getElementById('rt_ptype').value,rate:Number(pr)});
+  else if((pp&&pr==='')||(!pp&&pr!=='')){showToast('Party aur rate dono daalo.',true);return;}
+  try{
+    for(const r of rows){
+      const ex=RATES.find(x=>(x.party_id||null)===r.party_id&&x.cut_type===r.cut_type);
+      const q=ex?await sb.from('dieshop_rates').update({rate:r.rate}).eq('id',ex.id):await sb.from('dieshop_rates').insert(r);
+      if(q.error) throw q.error;
+    }
+    await fetchSettings(); closeModal(); showToast('Rates save ho gaye.'); renderAll();
+  }catch(e){showToast('Rate save nahi hua: '+((e&&e.message)||''),true);}
+}
+async function delPartyRate(id){
+  const {error}=await sb.from('dieshop_rates').delete().eq('id',id);
+  if(error){showToast('Hata nahi paya.',true);return;}
+  await fetchSettings(); openRates();
 }
 function calcInv(sub,type,val,tax){
   const disc=type==='percent'?r2(sub*val/100):Math.min(val,sub);
