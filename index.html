@@ -1395,6 +1395,10 @@ async function deleteOrder(id){
 
 /* ===================== DAILY CUTTING LOG ===================== */
 let cuttingDate=todayISO(), cuttingSearch='';
+function jobQty(j){return (j.items||[]).reduce((s,i)=>s+(Number(i.qty)||0),0);}
+function jobCut(j){return CUTTING.filter(c=>c.orderId===j.id).reduce((s,c)=>s+(Number(c.qty)||0),0);}
+function jobCutTxt(j){const q=jobQty(j),c=jobCut(j);return c+'/'+q+(c>=q&&q>0?' ✓':'');}
+function cutJobPick(){const j=JOBS.find(x=>x.id===document.getElementById('f_orderId').value); if(!j) return; const cs=document.getElementById('f_customerId'); if(cs&&[...cs.options].some(o=>o.value===j.customerId)) cs.value=j.customerId; const q=document.getElementById('f_qty'); if(q&&!q.value){const left=jobQty(j)-jobCut(j); if(left>0) q.value=left;}}
 function renderCutting(){
   const el=document.getElementById('sec-cutting');
   if(!READY){el.innerHTML=loadingBlock();return;}
@@ -1435,7 +1439,7 @@ function renderCutting(){
       <div class="row-top">
         <div>
           <div class="row-title">${esc(die?die.dieNo+' — '+die.name:'Unknown die')}</div>
-          <div class="row-sub">${esc(cust?cust.name:'Unknown customer')}${order?' · '+esc(order.jobNo):''}</div>
+          <div class="row-sub">${esc(cust?cust.name:'Unknown customer')}${order?' · '+esc(order.jobNo)+' (kati '+jobCutTxt(order)+')':''}</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
           <span class="plate steel">${c.qty} pcs</span>
@@ -1464,7 +1468,7 @@ function openCuttingForm(id){
     </div>
     <div class="field"><label for="f_dieId">Die *</label><select id="f_dieId">${DIES.map(d=>`<option value="${d.id}" ${editing&&editing.dieId===d.id?'selected':''}>${esc(d.dieNo)} — ${esc(d.name)}</option>`).join('')}</select></div>
     <div class="field"><label for="f_customerId">Customer * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ nayi party</a></label><select id="f_customerId">${PICK().map(c=>`<option value="${c.id}" ${editing&&editing.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
-    <div class="field"><label for="f_orderId">Job (optional)</label><select id="f_orderId"><option value="">Koi job nahi</option>${JOBS.map(o=>{const cu=CUSTOMERS.find(x=>x.id===o.customerId);return `<option value="${o.id}" ${editing&&editing.orderId===o.id?'selected':''}>${esc(o.jobNo)} — ${esc(cu?cu.name:'')}</option>`;}).join('')}</select></div>
+    <div class="field"><label for="f_orderId">Job (optional)</label><select id="f_orderId" onchange="cutJobPick()"><option value="">Koi job nahi</option>${JOBS.filter(o=>o.status!=='Closed'&&o.status!=='Delivered'||(editing&&editing.orderId===o.id)).map(o=>{const cu=CUSTOMERS.find(x=>x.id===o.customerId);return `<option value="${o.id}" ${editing&&editing.orderId===o.id?'selected':''}>${esc(o.jobNo)} — ${esc(cu?cu.name:'')}</option>`;}).join('')}</select></div>
     <div class="field"><label for="f_operator">Operator / Worker</label><input id="f_operator" list="operatorList" value="${esc(editing?.operator)}" placeholder="e.g. Ramesh"><datalist id="operatorList">${uniqueVals(CUTTING,'operator').map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
     <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes">${esc(editing?.notes)}</textarea></div>
   `;
@@ -1491,41 +1495,15 @@ async function saveCutting(id){
   const idx=CUTTING.findIndex(c=>c.id===id);
   if(idx>-1) CUTTING[idx]=obj; else CUTTING.push(obj);
 
-  let ordersChanged=false;
-  if(oldOrderId && oldOrderId!==orderId){
-    const oOld=ORDERS.find(o=>o.id===oldOrderId);
-    if(oOld){oOld.qtyProduced=Math.max(0,(Number(oOld.qtyProduced)||0)-oldQty);ordersChanged=true;}
-  }
-  if(orderId){
-    const oNew=ORDERS.find(o=>o.id===orderId);
-    if(oNew){
-      if(oldOrderId===orderId){
-        oNew.qtyProduced=Math.max(0,(Number(oNew.qtyProduced)||0)-oldQty+qty);
-      }else{
-        oNew.qtyProduced=(Number(oNew.qtyProduced)||0)+qty;
-      }
-      ordersChanged=true;
-    }
-  }
-  const [ok1,ok2]=await Promise.all([
-    setList('dieshop:cutting',CUTTING),
-    ordersChanged?setList('dieshop:orders',ORDERS):Promise.resolve(true)
-  ]);
+  if(orderId){const jb=JOBS.find(x=>x.id===orderId); if(jb){const tot=jobCut(jb), q=jobQty(jb); if(q&&tot>q) showToast('Dhyan: is job ki kati '+tot+' hai, order '+q+' ka tha.');}}
+  const ok1=await setList('dieshop:cutting',CUTTING), ok2=true;
   if(ok1&&ok2){closeModal();showToast(id?'Entry updated.':'Cutting logged.');renderAll();}
 }
 async function deleteCutting(id){
   if(!confirm('Delete this cutting entry?'))return;
   const entry=CUTTING.find(c=>c.id===id);
   CUTTING=CUTTING.filter(c=>c.id!==id);
-  let ordersChanged=false;
-  if(entry && entry.orderId){
-    const o=ORDERS.find(x=>x.id===entry.orderId);
-    if(o){o.qtyProduced=Math.max(0,(Number(o.qtyProduced)||0)-(Number(entry.qty)||0));ordersChanged=true;}
-  }
-  const [ok1,ok2]=await Promise.all([
-    setList('dieshop:cutting',CUTTING),
-    ordersChanged?setList('dieshop:orders',ORDERS):Promise.resolve(true)
-  ]);
+  const ok1=await setList('dieshop:cutting',CUTTING), ok2=true;
   if(ok1&&ok2){showToast('Entry deleted.');renderAll();}
 }
 
@@ -1992,7 +1970,7 @@ function renderJobs(){
       <div class="thumbs">${thumbs}</div>
       <div class="row-meta">
         ${j.operator?`<span><b>Operator:</b> ${esc(j.operator)}</span>`:''}
-        <span class="fin"><b>Charges:</b> ${fmtMoney(t.all)}</span>
+        <span class="plate ${jobCut(j)>=jobQty(j)&&jobQty(j)>0?'green':'steel'}"><b>Kati:</b> ${jobCutTxt(j)}</span><span class="fin"><b>Charges:</b> ${fmtMoney(t.all)}</span>
         <span class="fin">Design ${fmtMoney(t.d)} · Cutting ${fmtMoney(t.c)}${t.o?' · Other '+fmtMoney(t.o):''}</span>
       </div>
       <div class="row-meta" style="margin-top:4px;">${j.items.map(i=>`<span>${esc(i.designName)} ×${i.qty} (${esc(svcLabel(i.service))})</span>`).join('')}</div>
