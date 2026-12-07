@@ -316,6 +316,7 @@
   .acct-actions{display:flex;flex-direction:column;gap:8px;}
   .acct-actions .btn{justify-content:center;}
 
+.inv-table th,.inv-table td{padding:10px 10px}.inv-table th{font-weight:600}.inv-table tbody tr:hover{background:rgba(212,175,55,.08)}
 </style>
 <style id="premium">
 /* ===== Premium theme layer: deep navy + champagne gold, rounded surfaces, bottom nav on phones ===== */
@@ -2243,10 +2244,13 @@ function allocMap(){
 function invPaid(i){const m=allocMap(); return r2((m.ex[i.id]||0)+(m.auto[i.id]||0));}
 function invAuto(i){return allocMap().auto[i.id]||0;}
 function invDue(i){if(i.source) return 0; return r2(i.total-invPaid(i));}
+function invOverdue(i){return i.status==='issued'&&!i.source&&i.dueDate&&i.dueDate<todayISO()&&invDue(i)>0;}
+function daysLate(i){return Math.floor((new Date(todayISO())-new Date(i.dueDate))/86400000);}
 function invState(i){
   if(i.status==='cancelled') return {l:'Cancelled',c:'gray'};
   if(i.source) return {l:'Zybra',c:'gray'};
   const d=invDue(i); if(d<=0) return {l:'Paid',c:'green'};
+  if(invOverdue(i)) return {l:'Overdue',c:'red'};
   return invPaid(i)>0?{l:'Partial',c:'amber'}:{l:'Unpaid',c:'red'};
 }
 async function fetchInvoices(){
@@ -2255,7 +2259,7 @@ async function fetchInvoices(){
   META.invoices={};
   INVOICES=ir.map(i=>{META.invoices[i.id]={by:i.updated_by_name,at:i.updated_at};
     return {id:i.id,invoiceNo:i.invoice_no,customerId:i.party_id,date:i.invoice_date,subtotal:Number(i.subtotal)||0,discountType:i.discount_type,discountValue:Number(i.discount_value)||0,
-      discountAmount:Number(i.discount_amount)||0,taxPercent:Number(i.tax_percent)||0,taxAmount:Number(i.tax_amount)||0,total:Number(i.total)||0,status:i.status,notes:i.notes,createdAt:i.created_at,source:i.source||'',lines:byInv[i.id]||[]};});
+      discountAmount:Number(i.discount_amount)||0,taxPercent:Number(i.tax_percent)||0,taxAmount:Number(i.tax_amount)||0,total:Number(i.total)||0,status:i.status,notes:i.notes,createdAt:i.created_at,source:i.source||'',dueDate:i.due_date||'',lines:byInv[i.id]||[]};});
 }
 async function fetchSettings(){
   const {data}=await sb.from('dieshop_settings').select('*');
@@ -2341,7 +2345,7 @@ function printInvoice(id){
   const bank=(SETTINGS.bank||'').trim(), terms=(SETTINGS.terms||'').trim();
   printDoc('Invoice '+i.invoiceNo,`
     ${i.status==='cancelled'?'<div class="wm">CANCELLED</div>':''}
-    ${bizHead(taxInv?'TAX INVOICE':(i.taxPercent>0?'INVOICE':'INVOICE'),`<div><b>${esc(i.invoiceNo)}</b></div><div class="muted">Date: ${fmtDate(i.date)}</div>`)}
+    ${bizHead(taxInv?'TAX INVOICE':(i.taxPercent>0?'INVOICE':'INVOICE'),`<div><b>${esc(i.invoiceNo)}</b></div><div class="muted">Date: ${fmtDate(i.date)}</div>${i.dueDate?`<div class="muted">Due: ${fmtDate(i.dueDate)}</div>`:''}`)}
     <div class="muted" style="margin-bottom:2px;">Bill to</div>${partyBlock(c)}
     ${supply}
     <table><thead><tr><th>#</th><th>Description</th>${taxInv?'<th>HSN/SAC</th>':''}<th class="r">Qty</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table>
@@ -2388,68 +2392,128 @@ function printStatement(cid){
 }
 
 /* ----- Invoices list ----- */
-let invSearch='', invFilter='';
+let invSearch='', invFilter='', invParty='', invFrom='', invTo='';
+function invFiltered(){
+  const q=invSearch.toLowerCase();
+  return INVOICES.filter(i=>(!invFilter||invState(i).l===invFilter||(invFilter==='Due'&&i.status==='issued'&&!i.source&&invDue(i)>0))
+    &&(!invParty||i.customerId===invParty)&&(!invFrom||(i.date||'')>=invFrom)&&(!invTo||(i.date||'')<=invTo)
+    &&(!q||(i.invoiceNo+' '+partyName(i.customerId)).toLowerCase().includes(q)))
+    .sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||''));
+}
+function invKpis(){
+  const live=INVOICES.filter(i=>i.status==='issued'&&!i.source), mon=todayISO().slice(0,7);
+  const billed=live.reduce((s,i)=>s+i.total,0), due=live.reduce((s,i)=>s+Math.max(0,invDue(i)),0);
+  const od=live.filter(invOverdue), odAmt=od.reduce((s,i)=>s+invDue(i),0);
+  const age={a:0,b:0,c:0}; live.filter(i=>invDue(i)>0).forEach(i=>{const d=Math.max(0,Math.floor((new Date(todayISO())-new Date(i.date))/86400000)); const v=invDue(i); if(d<=30) age.a+=v; else if(d<=60) age.b+=v; else age.c+=v;});
+  return {n:live.length,billed:r2(billed),paid:r2(billed-due),due:r2(due),od:od.length,odAmt:r2(odAmt),month:r2(live.filter(i=>(i.date||'').startsWith(mon)).reduce((s,i)=>s+i.total,0)),age};
+}
+function exportInvoices(){
+  if(typeof XLSX==='undefined'){showToast('Excel library load nahi hui, thodi der baad try karein.',true);return;}
+  const rows=invFiltered().map(i=>[i.invoiceNo,i.date,partyName(i.customerId),i.subtotal,i.discountAmount,i.taxAmount,i.total,i.source?'':invPaid(i),i.source?'':invDue(i),invState(i).l,i.dueDate||'']);
+  const ws=XLSX.utils.aoa_to_sheet([['Invoice','Date','Party','Subtotal','Discount','Tax','Total','Received','Due','Status','Due date'],...rows]);
+  ws['!cols']=[12,12,28,12,10,10,12,12,12,10,12].map(w=>({wch:w}));
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Invoices'); XLSX.writeFile(wb,'DieShop-Invoices-'+todayISO()+'.xlsx');
+}
 function renderInvoices(){
   const el=document.getElementById('sec-invoices');
   if(!READY){el.innerHTML=loadingBlock();return;}
-  const q=invSearch.toLowerCase();
-  const list=INVOICES.filter(i=>(!invFilter||invState(i).l===invFilter)&&(!q||(i.invoiceNo+' '+partyName(i.customerId)).toLowerCase().includes(q)))
-    .sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||''));
-  const live=INVOICES.filter(i=>i.status==='issued');
-  const totBilled=live.reduce((s,i)=>s+i.total,0), totDue=live.reduce((s,i)=>s+Math.max(0,invDue(i)),0);
+  const list=invFiltered(), K=invKpis(), wide=window.innerWidth>=900;
+  const parties=[...new Set(INVOICES.map(i=>i.customerId))].map(id=>[id,partyName(id)]).sort((a,b)=>a[1].localeCompare(b[1]));
+  const shown=list.filter(i=>i.status==='issued').reduce((s,i)=>s+i.total,0);
   el.innerHTML=`
     <div class="section-head">
-      <div><div class="section-title">Invoices</div><div class="section-sub">${live.length} invoice${live.length===1?'':'s'} · billed ${fmtMoney(totBilled)} · invoice baaki ${fmtMoney(totDue)}</div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">${isManager()?`<button class="btn btn-ghost" onclick="openInvoiceImport()">Import (Excel)</button>`:''}<button class="btn btn-primary" onclick="openInvoiceForm()">${ICON.plus} New Invoice</button></div>
+      <div><div class="section-title">Invoices</div><div class="section-sub">${K.n} invoice${K.n===1?'':'s'} · Sales ${fmtMoney(K.billed)}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">${isManager()?`<button class="btn btn-ghost" onclick="openInvoiceImport()">Import (Excel)</button>`:''}<button class="btn btn-ghost" onclick="exportInvoices()">Export (Excel)</button><button class="btn btn-primary" onclick="openInvoiceForm()">${ICON.plus} New Invoice</button></div>
     </div>
-    <div class="toolbar">
-      <select class="filter-select" onchange="invFilter=this.value;renderInvoices()"><option value="">Sab</option>${['Unpaid','Partial','Paid','Cancelled','Zybra'].map(s=>`<option ${invFilter===s?'selected':''}>${s}</option>`).join('')}</select>
+    <div class="stat-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
+      <div class="stat-plate"><div class="num">${fmtMoney(K.billed)}</div><div class="lbl">Total Sales</div></div>
+      <div class="stat-plate"><div class="num" style="color:var(--green)">${fmtMoney(K.paid)}</div><div class="lbl">Received</div></div>
+      <div class="stat-plate accent"><div class="num">${fmtMoney(K.due)}</div><div class="lbl">Outstanding</div></div>
+      <div class="stat-plate"><div class="num" style="${K.od?'color:var(--red,#c0392b)':''}">${fmtMoney(K.odAmt)}</div><div class="lbl">Overdue (${K.od} bill)</div></div>
+      <div class="stat-plate"><div class="num">${fmtMoney(K.month)}</div><div class="lbl">Is mahine ki sale</div></div>
+    </div>
+    ${K.due>0?`<div class="row-meta" style="margin:0 0 10px;gap:14px;"><span><b>Baaki umar:</b></span><span>0–30 din: ${fmtMoney(K.age.a)}</span><span>31–60 din: ${fmtMoney(K.age.b)}</span><span class="${K.age.c?'overdue':''}">60+ din: ${fmtMoney(K.age.c)}</span></div>`:''}
+    <div class="toolbar" style="flex-wrap:wrap;">
+      <select class="filter-select" onchange="invFilter=this.value;renderInvoices()"><option value="">Sab status</option>${['Due','Unpaid','Partial','Overdue','Paid','Cancelled','Zybra'].map(s=>`<option value="${s}" ${invFilter===s?'selected':''}>${s==='Due'?'Baaki wali (sab)':s}</option>`).join('')}</select>
+      <select class="filter-select" onchange="invParty=this.value;renderInvoices()"><option value="">Sab parties</option>${parties.map(([id,n])=>`<option value="${id}" ${invParty===id?'selected':''}>${esc(n)}</option>`).join('')}</select>
+      <input class="date-filter" type="date" value="${invFrom}" onchange="invFrom=this.value;renderInvoices()" aria-label="From date" title="From">
+      <input class="date-filter" type="date" value="${invTo}" onchange="invTo=this.value;renderInvoices()" aria-label="To date" title="To">
       <input class="search-input" id="invSearchInput" placeholder="Invoice no, party..." value="${esc(invSearch)}" oninput="invSearch=this.value;rr(renderInvoices)">
+      ${(invFilter||invParty||invFrom||invTo||invSearch)?`<button class="chip-btn" onclick="invFilter=invParty=invFrom=invTo=invSearch='';renderInvoices()">Filter hatao</button>`:''}
     </div>
+    ${list.length?`<div class="section-sub" style="margin:0 0 8px;">${list.length} dikh rahi hain · ${fmtMoney(shown)}</div>`:''}
     <div class="data-list" id="invList"></div>`;
   const listEl=document.getElementById('invList');
   if(!list.length){
-    listEl.innerHTML=`<div class="empty-state">${ICON.box}<div class="et">${INVOICES.length?'Koi invoice nahi mili':'Abhi koi invoice nahi'}</div><div class="es">${INVOICES.length?'Dusra search ya filter try karein.':'Jobs chunke invoice banao. Charges jobs se apne aap aate hain.'}</div>${!INVOICES.length?`<button class="btn btn-primary" onclick="openInvoiceForm()">${ICON.plus} New Invoice</button>`:''}</div>`;
+    listEl.innerHTML=`<div class="empty-state">${ICON.box}<div class="et">${INVOICES.length?'Koi invoice nahi mili':'Abhi koi invoice nahi'}</div><div class="es">${INVOICES.length?'Dusra search ya filter try karein.':'New Invoice dabao: party chuno, jobs tick karo ya seedha items daalo.'}</div>${!INVOICES.length?`<button class="btn btn-primary" onclick="openInvoiceForm()">${ICON.plus} New Invoice</button>`:''}</div>`;
     return;
   }
-  listEl.innerHTML=list.map(i=>{
-    const st=invState(i);
+  const rowsShown=list.slice(0,300);
+  if(wide){
+    listEl.innerHTML=`<div style="overflow-x:auto"><table class="inv-table" style="width:100%;border-collapse:collapse;font-size:14px;">
+      <thead><tr style="text-align:left;color:var(--ink-soft);font-size:12px;text-transform:uppercase;letter-spacing:.05em;"><th style="padding:8px">Invoice</th><th>Date</th><th>Party</th><th style="text-align:right">Total</th><th style="text-align:right">Received</th><th style="text-align:right">Baaki</th><th>Due date</th><th>Status</th><th></th></tr></thead>
+      <tbody>${rowsShown.map(i=>{const st=invState(i),live=i.status==='issued'&&!i.source;
+        return `<tr style="border-top:1px solid var(--line,#e5e5ea);cursor:pointer" onclick="openInvoiceView('${i.id}')"><td style="padding:10px 8px"><b>${esc(i.invoiceNo)}</b></td><td>${fmtDate(i.date)}</td><td>${esc(partyName(i.customerId))}</td>
+        <td style="text-align:right">${fmtMoney(i.total)}</td><td style="text-align:right">${live?fmtMoney(invPaid(i)):'—'}</td><td style="text-align:right" class="${live&&invDue(i)>0?'overdue':''}">${live?fmtMoney(invDue(i)):'—'}</td>
+        <td>${i.dueDate?fmtDate(i.dueDate)+(invOverdue(i)?` <span class="overdue">(${daysLate(i)}d)</span>`:''):'—'}</td><td><span class="plate ${st.c}">${st.l}</span></td>
+        <td style="white-space:nowrap">${live&&invDue(i)>0?`<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();payInvoice('${i.id}')">Payment lo</button>`:''}</td></tr>`;}).join('')}</tbody></table></div>${list.length>300?`<div class="section-sub">Pehli 300 dikh rahi hain — filter lagao.</div>`:''}`;
+    return;
+  }
+  listEl.innerHTML=rowsShown.map(i=>{
+    const st=invState(i), live=i.status==='issued'&&!i.source;
     return `<div class="row-card">
       <div class="row-top">
-        <div><div class="row-title">${esc(i.invoiceNo)} — ${esc(partyName(i.customerId))}</div><div class="row-sub">${fmtDate(i.date)} · ${i.lines.length} line${i.lines.length===1?'':'s'}</div></div>
-        <div style="display:flex;align-items:center;gap:6px;"><span class="plate ${st.c}">${st.l}</span>
-          <div class="row-actions"><button class="icon-btn" aria-label="Open invoice" onclick="openInvoiceView('${i.id}')">${ICON.edit}</button></div></div>
+        <div><div class="row-title">${esc(i.invoiceNo)} — ${esc(partyName(i.customerId))}</div><div class="row-sub">${fmtDate(i.date)}${i.dueDate?' · due '+fmtDate(i.dueDate):''}</div></div>
+        <div style="display:flex;align-items:center;gap:6px;"><span class="plate ${st.c}">${st.l}</span></div>
       </div>
-      <div class="row-meta"><span><b>Total:</b> ${fmtMoney(i.total)}</span>${i.status==='issued'?`<span><b>Mila:</b> ${fmtMoney(invPaid(i))}</span><span class="${invDue(i)>0?'overdue':''}"><b>Baaki:</b> ${fmtMoney(invDue(i))}</span>`:''}</div>
-      <div class="team-actions"><button class="btn btn-ghost btn-sm" onclick="openInvoiceView('${i.id}')">Dekho / Print</button>${i.status==='issued'&&invDue(i)>0?`<button class="btn btn-ghost btn-sm" onclick="payInvoice('${i.id}')">Payment lo</button>`:''}</div>
-    </div>`;
-  }).join('');
+      <div class="row-meta"><span><b>Total:</b> ${fmtMoney(i.total)}</span>${live?`<span><b>Mila:</b> ${fmtMoney(invPaid(i))}</span><span class="${invDue(i)>0?'overdue':''}"><b>Baaki:</b> ${fmtMoney(invDue(i))}</span>`:''}${invOverdue(i)?`<span class="overdue">${daysLate(i)} din late</span>`:''}</div>
+      <div class="team-actions"><button class="btn btn-ghost btn-sm" onclick="openInvoiceView('${i.id}')">Dekho / Print</button>${live&&invDue(i)>0?`<button class="btn btn-ghost btn-sm" onclick="payInvoice('${i.id}')">Payment lo</button>`:''}</div>
+    </div>`;}).join('')+(list.length>300?`<div class="section-sub">Pehli 300 dikh rahi hain — filter lagao.</div>`:'');
 }
 function payInvoice(id){const i=INVOICES.find(x=>x.id===id); if(!i) return; closeModal(); openPaymentForm(null,{customerId:i.customerId,invoiceId:id,amount:invDue(i)});}
 function openInvoiceView(id){
   const i=INVOICES.find(x=>x.id===id); if(!i) return;
-  const st=invState(i), pays=PAYMENTS.filter(p=>p.invoiceId===id);
-  document.getElementById('modalTitle').textContent=i.invoiceNo;
+  const st=invState(i), pays=PAYMENTS.filter(p=>p.invoiceId===id).sort((a,b)=>(a.date||'').localeCompare(b.date||'')), c=CUSTOMERS.find(x=>x.id===i.customerId), live=i.status==='issued'&&!i.source;
+  const auto=invAuto(i);
+  document.getElementById('modalTitle').textContent='Invoice '+i.invoiceNo;
   document.getElementById('modalBody').innerHTML=`
-    <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="row-title">${esc(partyName(i.customerId))}</div><div class="row-sub">${fmtDate(i.date)}</div></div><span class="plate ${st.c}">${st.l}</span></div>
-    <ul class="mini-list">${i.lines.map(l=>`<li><span class="mtitle">${esc(l.description)}</span><span class="msub">${fmtMoney(l.amount)}</span></li>`).join('')}</ul>
-    <div class="row-meta" style="flex-direction:column;gap:3px;">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
+      <div><div class="row-title">${esc(partyName(i.customerId))}</div>
+      <div class="row-sub">${c&&c.gstin?'GSTIN '+esc(c.gstin)+' · ':''}${c&&c.phone?esc(c.phone):''}</div>
+      <div class="row-sub">Date ${fmtDate(i.date)}${i.dueDate?' · Due '+fmtDate(i.dueDate):''}${invOverdue(i)?` · <span class="overdue">${daysLate(i)} din late</span>`:''}</div></div>
+      <span class="plate ${st.c}">${st.l}</span></div>
+    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13.5px;"><thead><tr style="text-align:left;color:var(--ink-soft);font-size:11.5px;text-transform:uppercase;"><th style="padding:6px 0">#  Item</th><th style="text-align:right">Qty</th><th style="text-align:right">Amount</th></tr></thead>
+    <tbody>${i.lines.map((l,k)=>`<tr style="border-top:1px solid var(--line,#e5e5ea)"><td style="padding:7px 0">${k+1}. ${esc(l.description)}</td><td style="text-align:right">${l.qty}</td><td style="text-align:right">${fmtMoney(l.amount)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="row-meta" style="flex-direction:column;gap:3px;align-items:flex-end;">
       <span><b>Subtotal:</b> ${fmtMoney(i.subtotal)}</span>
       ${i.discountAmount>0?`<span><b>Discount${i.discountType==='percent'?' ('+i.discountValue+'%)':''}:</b> - ${fmtMoney(i.discountAmount)}</span>`:''}
-      ${i.taxAmount>0?`<span><b>Tax (${i.taxPercent}%):</b> ${fmtMoney(i.taxAmount)}</span>`:''}
-      <span><b>Total:</b> ${fmtMoney(i.total)}</span>
-      ${i.status==='issued'?`<span><b>Mila:</b> ${fmtMoney(invPaid(i))} · <b>Baaki:</b> ${fmtMoney(invDue(i))}</span>`:''}
+      ${i.taxAmount>0?`<span><b>GST (${i.taxPercent}%):</b> ${fmtMoney(i.taxAmount)}</span>`:''}
+      <span style="font-size:16px;"><b>Total: ${fmtMoney(i.total)}</b></span>
+      ${live?`<span><b>Mila:</b> ${fmtMoney(invPaid(i))}${auto>0?` <small>(isme advance se ${fmtMoney(auto)})</small>`:''}</span><span class="${invDue(i)>0?'overdue':''}" style="font-size:15px;"><b>Baaki: ${fmtMoney(invDue(i))}</b></span>`:''}
     </div>
-    ${pays.length?`<div class="group-label" style="margin:0;">Payments</div><ul class="mini-list">${pays.map(p=>`<li><span class="mtitle">${fmtDate(p.date)} · ${esc(p.mode||'')}</span><span class="msub">${fmtMoney(p.amount)}</span></li>`).join('')}</ul>`:''}
-    ${i.notes?`<div class="row-sub">${esc(i.notes)}</div>`:''}
+    ${pays.length?`<div class="group-label" style="margin:0;">Is bill ki payments</div><ul class="mini-list">${pays.map(p=>`<li><span class="mtitle">${fmtDate(p.date)} · ${esc(p.mode||'')}</span><span class="msub">${fmtMoney(p.amount)}</span></li>`).join('')}</ul>`:''}
+    ${i.notes?`<div class="row-sub">Notes: ${esc(i.notes)}</div>`:''}
+    ${META.invoices&&META.invoices[i.id]&&META.invoices[i.id].by?`<div class="row-sub" style="opacity:.7">Banayi: ${esc(META.invoices[i.id].by)}</div>`:''}
     <div class="acct-actions">
       <button class="btn btn-primary" onclick="printInvoice('${i.id}')">Print / PDF</button>
-      ${i.status==='issued'?`<button class="btn btn-ghost" onclick="waInvoice('${i.id}')">WhatsApp bhejo</button>`:''}
-      ${i.status==='issued'&&invDue(i)>0?`<button class="btn btn-ghost" onclick="payInvoice('${i.id}')">Payment lo</button>`:''}
-      ${i.status==='issued'?`<button class="btn btn-danger" onclick="cancelInvoice('${i.id}')">Invoice cancel karo</button>`:''}
+      ${i.status==='issued'?`<button class="btn btn-ghost" onclick="waInvoice('${i.id}')">WhatsApp</button>`:''}
+      ${live&&invDue(i)>0?`<button class="btn btn-ghost" onclick="payInvoice('${i.id}')">Payment lo</button>`:''}
+      ${!i.source?`<button class="btn btn-ghost" onclick="dupInvoice('${i.id}')">Copy banao</button>`:''}
+      ${i.status==='issued'?`<button class="btn btn-danger" onclick="cancelInvoice('${i.id}')">Cancel</button>`:''}
     </div>`;
   openModal();
   document.getElementById('modalSaveBtn').style.display='none';
+}
+function dupInvoice(id){
+  const i=INVOICES.find(x=>x.id===id); if(!i) return; closeModal();
+  openInvoiceForm();
+  setTimeout(()=>{
+    const cs=document.getElementById('f_customerId'); if(cs){cs.value=i.customerId; invPartyChanged();}
+    INVL=i.lines.map(l=>({d:l.description,q:l.qty,r:l.qty?r2(l.amount/l.qty):l.amount})); invRenderLines();
+    document.getElementById('f_dtype').value=i.discountType||'percent'; document.getElementById('f_dvalue').value=i.discountValue||0; document.getElementById('f_tax').value=i.taxPercent||0;
+    document.querySelectorAll('.invjob').forEach(x=>x.checked=false); invPreview();
+    showToast('Purani invoice ki copy khuli hai — date aur rate check karke Save karo.');
+  },60);
 }
 async function cancelInvoice(id){
   const i=INVOICES.find(x=>x.id===id); if(!i) return;
@@ -2465,7 +2529,8 @@ function openInvoiceForm(){
   document.getElementById('modalTitle').textContent='New Invoice';
   document.getElementById('modalBody').innerHTML=`
     <div class="field"><label for="f_customerId">Party * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ nayi party</a></label><select id="f_customerId" onchange="invPartyChanged()">${PICK().map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
-    <div class="field"><label for="f_date">Invoice date</label><input id="f_date" type="date" value="${todayISO()}"></div>
+    <div class="field-row"><div class="field"><label for="f_date">Invoice date</label><input id="f_date" type="date" value="${todayISO()}" onchange="invDueAuto()"></div>
+    <div class="field"><label for="f_due">Due date (payment kab tak)</label><input id="f_due" type="date"></div></div>
     <div><div class="group-label" style="margin:0 0 6px;">Jobs (jo abhi bill nahi hui)</div><div id="invJobs"></div></div>
     <div><div class="group-label" style="margin:0 0 6px;">Items (bina job ke seedha daalo)</div><div id="invLines"></div><button type="button" class="btn btn-ghost btn-sm" onclick="invAddLine()">+ Item jodo</button></div>
     <div class="field-row">
@@ -2488,6 +2553,11 @@ function invRenderLines(){
     <div class="field"><label>Rate ₹</label><input type="number" inputmode="decimal" min="0" step="any" value="${x.r}" oninput="INVL[${i}].r=this.value;invPreview()"></div>
     <button type="button" class="icon-btn" aria-label="Item hatao" onclick="INVL.splice(${i},1);invRenderLines();invPreview()">${ICON.trash}</button></div></div>`).join('');
 }
+function invDueAuto(){
+  const c=CUSTOMERS.find(x=>x.id===document.getElementById('f_customerId').value), d=document.getElementById('f_date').value, f=document.getElementById('f_due'); if(!f||!d) return;
+  const n=Number(c&&c.creditPeriod)||0; const dt=new Date(d+'T00:00:00'); dt.setDate(dt.getDate()+n);
+  f.value=dt.getFullYear()+'-'+pad2(dt.getMonth()+1)+'-'+pad2(dt.getDate());
+}
 function invAddLine(){INVL.push({d:'',q:1,r:''});invRenderLines();}
 function invLinesClean(){return INVL.filter(x=>String(x.d).trim()||Number(x.r)>0).map(x=>({description:String(x.d).trim(),qty:Math.max(1,parseInt(x.q,10)||1),rate:Number(x.r)||0}));}
 function invPartyChanged(){
@@ -2495,7 +2565,7 @@ function invPartyChanged(){
   if(c){document.getElementById('f_dtype').value=c.discountType||'percent';document.getElementById('f_dvalue').value=c.discountValue||0;}
   const jobs=JOBS.filter(j=>j.customerId===pid&&!j.invoiceId&&jobTotals(j).all>0).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   document.getElementById('invJobs').innerHTML=jobs.length?jobs.map(j=>`<label class="checkline" style="padding:6px 0;"><input type="checkbox" class="invjob" value="${j.id}" checked onchange="invPreview()"><span><b>${esc(j.jobNo)}</b> · ${fmtDateShort(j.date)} · ${esc(j.status)} · ${fmtMoney(jobTotals(j).all)}</span></label>`).join(''):`<div class="empty-mini">Is party ki koi bina-bill job nahi (ya unme charges nahi hain).</div>`;
-  invPreview();
+  invPreview(); invDueAuto();
 }
 function invSelected(){return [...document.querySelectorAll('.invjob:checked')].map(x=>x.value);}
 function invPreview(){
@@ -2514,7 +2584,7 @@ async function saveInvoice(){
   if(dv<0||tx<0||tx>100||(dt==='percent'&&dv>100)){showToast('Discount ya tax galat hai.',true);return;}
   const btn=document.getElementById('modalSaveBtn'); btn.disabled=true; btn.textContent='Ban rahi hai…';
   try{
-    const {data,error}=await sb.rpc('dieshop_create_invoice',{p:{party_id:pid,job_ids:ids,lines,invoice_date:document.getElementById('f_date').value||todayISO(),discount_type:dt,discount_value:dv,tax_percent:tx,notes:document.getElementById('f_notes').value.trim()}});
+    const {data,error}=await sb.rpc('dieshop_create_invoice',{p:{party_id:pid,job_ids:ids,lines,due_date:(document.getElementById('f_due').value||''),invoice_date:document.getElementById('f_date').value||todayISO(),discount_type:dt,discount_value:dv,tax_percent:tx,notes:document.getElementById('f_notes').value.trim()}});
     if(error) throw error;
     await Promise.all([fetchJobs(),fetchInvoices()]); renderAll(); showToast('Invoice ban gayi.'); openInvoiceView(data);
   }catch(e){ showToast((e&&e.message)||'Invoice nahi bani. Internet check karein.',true); }
