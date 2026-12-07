@@ -1706,7 +1706,7 @@ function fillPayInvoices(sel){
   const cid=document.getElementById('f_customerId').value, el=document.getElementById('f_invoiceId'); if(!el) return;
   const cur=(typeof sel==='string')?sel:'';
   const opts=INVOICES.filter(i=>i.customerId===cid&&i.status==='issued'&&(invDue(i)>0||i.id===cur)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
-  el.innerHTML='<option value="">Advance / koi invoice nahi</option>'+opts.map(i=>`<option value="${i.id}" ${i.id===cur?'selected':''}>${esc(i.invoiceNo)} · baaki ${fmtMoney(invDue(i))}</option>`).join('');
+  el.innerHTML='<option value="">Auto — sabse purani invoice me adjust / advance</option>'+opts.map(i=>`<option value="${i.id}" ${i.id===cur?'selected':''}>${esc(i.invoiceNo)} · baaki ${fmtMoney(invDue(i))}</option>`).join('');
 }
 async function savePayment(id){
   const customerId=document.getElementById('f_customerId').value;
@@ -2163,7 +2163,24 @@ function renderGallery(){
 /* ===================== INVOICES, RECEIPTS, STATEMENTS ===================== */
 let INVOICES=[], SETTINGS={};
 const r2=n=>Math.round((Number(n)||0)*100)/100;
-function invPaid(i){return r2(PAYMENTS.filter(p=>p.invoiceId===i.id).reduce((s,p)=>s+(Number(p.amount)||0),0));}
+let _allocKey=null,_alloc={};
+function allocMap(){
+  if(_allocKey&&_allocKey[0]===INVOICES&&_allocKey[1]===PAYMENTS&&_allocKey[2]===PAYMENTS.length) return _alloc;
+  const ex={},pool={};
+  PAYMENTS.forEach(p=>{const a=Number(p.amount)||0; if(p.invoiceId) ex[p.invoiceId]=(ex[p.invoiceId]||0)+a; else pool[p.customerId]=(pool[p.customerId]||0)+a;});
+  const auto={};
+  const byParty={};
+  INVOICES.filter(i=>i.status==='issued'&&!i.source).forEach(i=>{(byParty[i.customerId]=byParty[i.customerId]||[]).push(i);});
+  Object.keys(byParty).forEach(cid=>{
+    let left=pool[cid]||0; if(left<=0) return;
+    byParty[cid].sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.invoiceNo||'').localeCompare(b.invoiceNo||'')).forEach(i=>{
+      const need=Math.max(0,r2(i.total-(ex[i.id]||0))); const t=Math.min(need,left); if(t>0){auto[i.id]=r2(t); left=r2(left-t);}
+    });
+  });
+  _alloc={ex,auto}; _allocKey=[INVOICES,PAYMENTS,PAYMENTS.length]; return _alloc;
+}
+function invPaid(i){const m=allocMap(); return r2((m.ex[i.id]||0)+(m.auto[i.id]||0));}
+function invAuto(i){return allocMap().auto[i.id]||0;}
 function invDue(i){if(i.source) return 0; return r2(i.total-invPaid(i));}
 function invState(i){
   if(i.status==='cancelled') return {l:'Cancelled',c:'gray'};
