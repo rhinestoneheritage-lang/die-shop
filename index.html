@@ -1109,6 +1109,24 @@ function catPlate(v){const m=CAT.find(x=>x.v===v)||CAT[0];return `<span class="p
 function partyReceived(id){return PAYMENTS.filter(p=>p.customerId===id).reduce((s,p)=>s+(Number(p.amount)||0),0);}
 /* Outstanding = opening + billed (issued invoices) - received (all payments). */
 function partyBilled(id){return INVOICES.filter(i=>i.customerId===id&&i.status==='issued').reduce((s,i)=>s+i.total,0);}
+function waNum(p){let d=String(p||'').replace(/\D/g,''); if(d.length===11&&d[0]==='0') d=d.slice(1); if(d.length===10) d='91'+d; return d.length>=11?d:'';}
+function waSend(phone,text){const n=waNum(phone); if(!n){showToast('Party ka sahi phone number nahi hai.',true);return;} window.open('https://wa.me/'+n+'?text='+encodeURIComponent(text),'_blank');}
+function waBiz(){return SETTINGS.business_name||'Die Shop';}
+function waRemind(id){
+  const c=CUSTOMERS.find(x=>x.id===id); if(!c) return; const b=partyBalance(c);
+  if(b<=0){showToast('Is party ka koi baaki nahi hai.');return;}
+  const open=INVOICES.filter(i=>i.customerId===id&&i.status==='issued'&&invDue(i)>0).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  let t='Namaste '+c.name+',\n'+waBiz()+' ki taraf se yaad dilana tha — aapka kul baaki *'+fmtMoney(b)+'* hai.';
+  if(open.length) t+='\n\nPending bills:\n'+open.slice(0,10).map(i=>'• '+i.invoiceNo+' ('+fmtDate(i.date)+') — '+fmtMoney(invDue(i))).join('\n');
+  t+='\n\nKripya jaldi payment kar dein. Dhanyavaad!';
+  waSend(c.phone,t);
+}
+function waInvoice(id){
+  const i=INVOICES.find(x=>x.id===id); if(!i) return; const c=CUSTOMERS.find(x=>x.id===i.customerId); if(!c) return;
+  let t='Namaste '+c.name+',\n'+waBiz()+' — Invoice *'+i.invoiceNo+'* ('+fmtDate(i.date)+')\nTotal: '+fmtMoney(i.total);
+  if(!i.source){t+='\nMila: '+fmtMoney(invPaid(i))+'\nBaaki: *'+fmtMoney(invDue(i))+'*';}
+  t+='\n\nDhanyavaad!'; waSend(c.phone,t);
+}
 function partyBalance(c){return Math.round(((Number(c.openingBalance)||0)+partyBilled(c.id)-partyReceived(c.id))*100)/100;}
 function balHtmlFor(c){const b=partyBalance(c);
   if(isVendor(c)){ if(b>0) return `<span class="overdue"><b>Humein dena hai:</b> ${fmtMoney(b)}</span>`; if(b<0) return `<span style="color:var(--green)"><b>Vendor se lena:</b> ${fmtMoney(-b)}</span>`; return `<span><b>Dena hai:</b> ₹0</span>`; }
@@ -1177,7 +1195,7 @@ function renderCustomers(){
         <span><b>Jobs:</b> ${orderCount}</span>
       </div>
       ${c.address?`<div class="row-meta" style="margin-top:4px;">${esc(c.address)}</div>`:''}
-      <div class="team-actions"><button class="btn btn-ghost btn-sm" onclick="openLedger('${c.id}')">Ledger / Statement</button></div>
+      <div class="team-actions"><button class="btn btn-ghost btn-sm" onclick="openLedger('${c.id}')">Ledger / Statement</button>${!isVendor(c)&&c.phone&&partyBalance(c)>0?`<button class="btn btn-ghost btn-sm" onclick="waRemind('${c.id}')">WhatsApp reminder</button>`:''}</div>
     </div>`;
   }).join('');
 }
@@ -2373,6 +2391,7 @@ function openInvoiceView(id){
     ${i.notes?`<div class="row-sub">${esc(i.notes)}</div>`:''}
     <div class="acct-actions">
       <button class="btn btn-primary" onclick="printInvoice('${i.id}')">Print / PDF</button>
+      ${i.status==='issued'?`<button class="btn btn-ghost" onclick="waInvoice('${i.id}')">WhatsApp bhejo</button>`:''}
       ${i.status==='issued'&&invDue(i)>0?`<button class="btn btn-ghost" onclick="payInvoice('${i.id}')">Payment lo</button>`:''}
       ${i.status==='issued'?`<button class="btn btn-danger" onclick="cancelInvoice('${i.id}')">Invoice cancel karo</button>`:''}
     </div>`;
