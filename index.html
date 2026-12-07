@@ -1768,8 +1768,23 @@ async function savePayment(id){
     notes:document.getElementById('f_notes').value.trim(),
     createdAt:editing?editing.createdAt:new Date().toISOString(),
   };
+  let extra=0;
+  if(obj.invoiceId){
+    const inv=INVOICES.find(i=>i.id===obj.invoiceId);
+    if(inv){
+      const others=PAYMENTS.filter(p=>p.invoiceId===inv.id&&p.id!==obj.id).reduce((t,p)=>t+(Number(p.amount)||0),0);
+      const due=Math.max(0,r2(inv.total-others));
+      if(!inv.source&&obj.amount>due+0.005){
+        if(editing){showToast('Is bill ka baaki sirf '+fmtMoney(due)+' hai. Amount kam karo ya invoice "Auto" rakho.',true);return;}
+        extra=r2(obj.amount-due);
+        if(!confirm('Is bill ka baaki '+fmtMoney(due)+' hai, aap '+fmtMoney(obj.amount)+' daal rahe hain.\n\n'+fmtMoney(due)+' is bill me jayega aur baaki '+fmtMoney(extra)+' advance ban kar agli bill me adjust hoga. Theek hai?')) return;
+        obj.amount=due;
+      }
+    }
+  }
   const idx=PAYMENTS.findIndex(p=>p.id===id);
   if(idx>-1) PAYMENTS[idx]=obj; else PAYMENTS.push(obj);
+  if(extra>0) PAYMENTS.push(Object.assign({},obj,{id:crypto.randomUUID(),invoiceId:'',amount:extra,notes:((obj.notes||'')+' (advance, bill se zyada)').trim()}));
   const ok=await setList('dieshop:payments',PAYMENTS);
   if(ok){closeModal();showToast(id?'Payment updated.':'Payment logged.');renderAll();}
 }
