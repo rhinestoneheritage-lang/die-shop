@@ -552,7 +552,7 @@ const TABS=[
   {id:'expenses',label:'Expenses',icon:'maintenance'},
   {id:'partnership',label:'Partnership',icon:'customers'},
   {id:'gallery',label:'Gallery',icon:'design'},
-  {id:'cutting',label:'Cutting Log',icon:'cutting'},
+  {id:'cutting',label:'Today Work',icon:'cutting'},
   {id:'designs',label:'Designs',icon:'design'},
   {id:'payments',label:'Payments',icon:'payments'},
   {id:'customers',label:'Parties',icon:'customers'},
@@ -1490,8 +1490,8 @@ function renderCutting(){
 
   el.innerHTML=`
     <div class="section-head">
-      <div><div class="section-title">Daily Cutting Log</div><div class="section-sub">${list.length} entr${list.length===1?'y':'ies'} · ${totalQty} pcs ${cuttingDate?'on '+fmtDateShort(cuttingDate):'total'}</div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">${isManager()?`<button class="btn btn-ghost" onclick="openRates()">Rates set karo</button>`:''}<button class="btn btn-primary" onclick="openCuttingForm()" ${!CUSTOMERS.length?'disabled title="Pehle ek party jodo"':''}>${ICON.plus} Log Cutting</button></div>
+      <div><div class="section-title">Today Work — Aaj ka kaam</div><div class="section-sub">${list.length} entr${list.length===1?'y':'ies'} · ${totalQty} pcs ${cuttingDate?'on '+fmtDateShort(cuttingDate):'total'}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">${isManager()?`<button class="btn btn-ghost" onclick="openRates()">Rates set karo</button>`:''}<button class="btn btn-primary" onclick="openCuttingForm()" ${!CUSTOMERS.length?'disabled title="Pehle ek party jodo"':''}>${ICON.plus} Add Today Work</button></div>
     </div>
     <div class="toolbar">
       <input class="date-filter" type="date" value="${cuttingDate}" onchange="cuttingDate=this.value;renderCutting()" aria-label="Filter by date">
@@ -1508,7 +1508,7 @@ function renderCutting(){
     return;
   }
   if(!list.length){
-    listEl.innerHTML=`<div class="empty-state">${ICON.box}<div class="et">No cutting logged${cuttingDate?' for this date':''}</div><div class="es">Record how many pieces were cut and for whom.</div><button class="btn btn-primary" onclick="openCuttingForm()">${ICON.plus} Log Cutting</button></div>`;
+    listEl.innerHTML=`<div class="empty-state">${ICON.box}<div class="et">Abhi koi kaam nahi likha${cuttingDate?' for this date':''}</div><div class="es">Record how many pieces were cut and for whom.</div><button class="btn btn-primary" onclick="openCuttingForm()">${ICON.plus} Add Today Work</button></div>`;
     return;
   }
   listEl.innerHTML=list.map(c=>{
@@ -1551,7 +1551,7 @@ function openCuttingForm(id){
   if(!CUSTOMERS.length){showToast('Pehle ek party jodo.',true);return;}
   CUTPH={blob:null,preview:''};
   const editing=id?CUTTING.find(c=>c.id===id):null;
-  document.getElementById('modalTitle').textContent=editing?'Edit Cutting Entry':'Log Cutting';
+  document.getElementById('modalTitle').textContent=editing?'Edit Work Entry':'Add Today Work';
   document.getElementById('modalBody').innerHTML=`
     <div class="field-row">
       <div class="field"><label for="f_date">Date</label><input id="f_date" type="date" value="${editing?editing.date:todayISO()}"></div>
@@ -1604,7 +1604,7 @@ async function saveCutting(id){
 
   if(orderId){const jb=JOBS.find(x=>x.id===orderId); if(jb){const tot=jobCut(jb), q=jobQty(jb); if(q&&tot>q) showToast('Dhyan: is job ki kati '+tot+' hai, order '+q+' ka tha.');}}
   const ok1=await setList('dieshop:cutting',CUTTING), ok2=true;
-  if(ok1&&ok2){closeModal();showToast(id?'Entry updated.':'Cutting logged.');renderAll();}
+  if(ok1&&ok2){closeModal();showToast(id?'Entry updated.':'Kaam likh liya.');renderAll();}
 }
 async function deleteCutting(id){
   if(!confirm('Delete this cutting entry?'))return;
@@ -2824,10 +2824,10 @@ function repSections(R){
   const m=fmtMoney;
   const grpRows=(g)=>g.map(x=>[x.name,x.jobs,x.dies,m(x.design),m(x.cut),m(x.total)]);
   return [
-    {t:'Summary',head:['Item','Value'],rows:[['Jobs banaye',R.jobs.length],['Dies kati (Cutting Log)',R.cutLogQty],['Designs bane (Designs tab)',R.designLogQty],['Dies (qty)',R.T.dies],['Designing income',m(R.T.design)],['Cutting income',m(R.T.cut)],['Other charges',m(R.T.other)],['Job value (total)',m(R.T.total)],['Delivered (status aaj badla)',R.delivered.length],['Invoices issue',R.invs.length+' · '+m(R.billed)],['Collection (payments mile)',m(R.collected)],['Expenses',m(R.expTotal)],['Collection − Expenses',m(r2(R.collected-R.expTotal))],['Pending jobs (abhi)',R.pendingJobs.length],['Party pending balance (abhi)',m(R.pendingTotal)]],right:[1]},
+    {t:'Summary',head:['Item','Value'],rows:[['Jobs banaye',R.jobs.length],['Dies kati (Today Work)',R.cutLogQty],['Designs bane (Designs tab)',R.designLogQty],['Dies (qty)',R.T.dies],['Designing income',m(R.T.design)],['Cutting income',m(R.T.cut)],['Other charges',m(R.T.other)],['Job value (total)',m(R.T.total)],['Delivered (status aaj badla)',R.delivered.length],['Invoices issue',R.invs.length+' · '+m(R.billed)],['Collection (payments mile)',m(R.collected)],['Expenses',m(R.expTotal)],['Collection − Expenses',m(r2(R.collected-R.expTotal))],['Pending jobs (abhi)',R.pendingJobs.length],['Party pending balance (abhi)',m(R.pendingTotal)]],right:[1]},
     {t:'Party-wise production',head:['Party','Jobs','Dies','Designing','Cutting','Total'],rows:grpRows(R.byParty),right:[1,2,3,4,5]},
     {t:'Operator-wise production',head:['Operator','Jobs','Dies','Designing','Cutting','Total'],rows:grpRows(R.byOp),right:[1,2,3,4,5]},
-    {t:'Cutting Log (aaj)',head:['Die','Party','Qty'],rows:R.cutLog.map(c=>{const dd=DIES.find(x=>x.id===c.dieId);return [dd?dd.dieNo:'—',partyName(c.customerId),c.qty];}),right:[2]},
+    {t:'Today Work (aaj)',head:['Die','Party','Qty'],rows:R.cutLog.map(c=>{const dd=DIES.find(x=>x.id===c.dieId);return [dd?dd.dieNo:'—',partyName(c.customerId),c.qty];}),right:[2]},
     {t:'Designs (aaj)',head:['Design','Designer','Party','Qty'],rows:R.designLog.map(x=>[x.designName,x.designerName||'—',partyName(x.customerId),x.qty||1]),right:[3]},
     {t:'Jobs',head:['Job','Party','Operator','Status','Value'],rows:R.jobs.map(j=>[j.jobNo,partyName(j.customerId),j.operator||'—',j.status,m(jobTotals(j).all)]),right:[4]},
     {t:'Invoices',head:['Invoice','Party','Total'],rows:R.invs.map(i=>[i.invoiceNo||i.id,partyName(i.customerId),m(i.total)]),right:[2]},
@@ -2856,14 +2856,14 @@ function renderReports(){
       <div class="stat-plate"><div class="num">${fmtMoney(R.expTotal)}</div><div class="lbl">Expenses</div></div>
     </div>
     ${(()=>{const hs=hisabSummary(R),it=hisabItems(R);return `<div class="card" style="margin-bottom:12px;"><h3>Aaj ka hisaab</h3>
-      <div class="row-meta" style="flex-direction:column;gap:4px;margin:0 0 10px;"><span><b>Dies kati:</b> ${R.T.dies+R.cutLogQty} (jobs ${R.T.dies} + cutting log ${R.cutLogQty})</span><span><b>Designs bane:</b> ${R.designLogQty}</span><span><b>Total kaam:</b> ${fmtMoney(hs.kaam)}</span><span><b>Paisa aaya:</b> ${fmtMoney(hs.mila)}</span><span><b>Kharcha:</b> ${fmtMoney(hs.kharcha)}</span><span><b>Kaam ka baaki (kaam − mila):</b> ${fmtMoney(hs.baaki)}</span><span><b>Bachat (mila − kharcha):</b> ${fmtMoney(hs.bachat)}</span><span><b>Parties ka total baaki:</b> ${fmtMoney(R.pendingTotal)}</span></div>
+      <div class="row-meta" style="flex-direction:column;gap:4px;margin:0 0 10px;"><span><b>Dies kati:</b> ${R.T.dies+R.cutLogQty} (jobs ${R.T.dies} + today work ${R.cutLogQty})</span><span><b>Designs bane:</b> ${R.designLogQty}</span><span><b>Total kaam:</b> ${fmtMoney(hs.kaam)}</span><span><b>Paisa aaya:</b> ${fmtMoney(hs.mila)}</span><span><b>Kharcha:</b> ${fmtMoney(hs.kharcha)}</span><span><b>Kaam ka baaki (kaam − mila):</b> ${fmtMoney(hs.baaki)}</span><span><b>Bachat (mila − kharcha):</b> ${fmtMoney(hs.bachat)}</span><span><b>Parties ka total baaki:</b> ${fmtMoney(R.pendingTotal)}</span></div>
       ${it.length?it.map(x=>`<div class="row-card" style="display:flex;gap:10px;align-items:center;">${x.path?`<img class="thumb" data-path="${esc(x.path)}" alt="">`:''}<div style="min-width:0;flex:1;"><div class="row-title">${esc(x.design)}${x.size?' · '+esc(x.size):''}</div><div class="row-sub">${esc(x.party)} · ${esc(x.jobNo)} · ${x.qty} pcs</div></div><span class="plate steel">${fmtMoney(x.price)}</span></div>`).join(''):'<div class="empty-mini">Aaj koi die nahi kati.</div>'}</div>`;})()}
     ${S.slice(1).map(s=>`<div class="card" style="margin-bottom:12px;overflow-x:auto;"><h3>${esc(s.t)}</h3><div class="rep-t">${repTable(s.head,s.rows,s.right)}</div></div>`).join('')}`;
 }
 async function printReport(){
   const R=dayReport(repDate), S=repSections(R), hs=hisabSummary(R), hi=hisabItems(R);
   try{await ensureUrls(hi.map(x=>x.path).filter(Boolean));}catch(e){}
-  const hisab=`<h2 style="margin-top:6px;">Aaj ka hisaab</h2><table><tr><td>Dies kati (jobs ${R.T.dies} + cutting log ${R.cutLogQty})</td><td class="r"><b>${R.T.dies+R.cutLogQty}</b></td></tr><tr><td>Designs bane</td><td class="r"><b>${R.designLogQty}</b></td></tr><tr><td>Total kaam</td><td class="r"><b>${fmtMoney(hs.kaam)}</b></td></tr><tr><td>Paisa aaya</td><td class="r"><b>${fmtMoney(hs.mila)}</b></td></tr><tr><td>Kharcha</td><td class="r"><b>${fmtMoney(hs.kharcha)}</b></td></tr><tr><td>Kaam ka baaki</td><td class="r"><b>${fmtMoney(hs.baaki)}</b></td></tr><tr><td>Bachat (mila − kharcha)</td><td class="r"><b>${fmtMoney(hs.bachat)}</b></td></tr><tr><td>Parties ka total baaki</td><td class="r"><b>${fmtMoney(R.pendingTotal)}</b></td></tr></table>
+  const hisab=`<h2 style="margin-top:6px;">Aaj ka hisaab</h2><table><tr><td>Dies kati (jobs ${R.T.dies} + today work ${R.cutLogQty})</td><td class="r"><b>${R.T.dies+R.cutLogQty}</b></td></tr><tr><td>Designs bane</td><td class="r"><b>${R.designLogQty}</b></td></tr><tr><td>Total kaam</td><td class="r"><b>${fmtMoney(hs.kaam)}</b></td></tr><tr><td>Paisa aaya</td><td class="r"><b>${fmtMoney(hs.mila)}</b></td></tr><tr><td>Kharcha</td><td class="r"><b>${fmtMoney(hs.kharcha)}</b></td></tr><tr><td>Kaam ka baaki</td><td class="r"><b>${fmtMoney(hs.baaki)}</b></td></tr><tr><td>Bachat (mila − kharcha)</td><td class="r"><b>${fmtMoney(hs.bachat)}</b></td></tr><tr><td>Parties ka total baaki</td><td class="r"><b>${fmtMoney(R.pendingTotal)}</b></td></tr></table>
   <h2 style="margin-top:14px;">Aaj kati hui dies</h2><table><tr><th>Photo</th><th>Die / Party</th><th class="r">Price</th></tr>${hi.map(x=>{const c=x.path&&IMGURL[x.path];return `<tr><td style="width:84px;">${c?`<img src="${c.url}" style="width:76px;height:76px;object-fit:cover;border:1px solid #ccc;">`:''}</td><td><b>${esc(x.design)}</b>${x.size?' · '+esc(x.size):''}<br>${esc(x.party)} · ${esc(x.jobNo)} · ${x.qty} pcs</td><td class="r">${fmtMoney(x.price)}</td></tr>`;}).join('')||'<tr><td colspan="3" class="muted">Kuch nahi</td></tr>'}</table>`;
   const n=SETTINGS.business_name||'Die Shop';
   printDoc('DieShop Daily Report '+fmtDate(repDate).replace(/ /g,'-'),`<div class="top"><div><h1>${esc(n)}</h1><div class="muted">Daily Report</div></div><div class="r"><h2>${fmtDate(repDate)}</h2></div></div>`+hisab+S.map(s=>`<h2 style="margin-top:14px;">${esc(s.t)}</h2>${repTable(s.head,s.rows,s.right)}`).join('')+`<div class="foot">Report date: ${fmtDate(repDate)} · Banaya: ${new Date().toLocaleString('en-IN')}<br>Ye system 07 Nov 2026 se shuru hua hai.</div>`);
