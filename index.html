@@ -502,6 +502,7 @@ main{padding-top:22px;}
   <section class="section" id="sec-cutting"></section>
   <section class="section" id="sec-designs"></section>
   <section class="section" id="sec-payments"></section>
+  <section class="section" id="sec-accounts"></section>
   <section class="section" id="sec-customers"></section>
   <section class="section" id="sec-maintenance"></section>
   <section class="section" id="sec-team"></section>
@@ -550,7 +551,7 @@ const ICON = {
 };
 
 /* ===================== STATE ===================== */
-let HIST=[];
+let HIST=[], ACCOUNTS=[], AENT=[];
 let DIES=[], CUSTOMERS=[], ORDERS=[], MAINT=[], CUTTING=[], DESIGNS=[], PAYMENTS=[];
 let activeTab='dashboard';
 try{ const t=localStorage.getItem('dietrack:tab'); if(t) activeTab=t; }catch(e){}
@@ -567,6 +568,7 @@ const TABS=[
   {id:'cutting',label:'Today Work',icon:'cutting'},
   {id:'designs',label:'Designs',icon:'design'},
   {id:'payments',label:'Payments',icon:'payments'},
+  {id:'accounts',label:'Accounts',icon:'payments'},
   {id:'customers',label:'Parties',icon:'customers'},
   {id:'maintenance',label:'Maintenance',icon:'maintenance'},
   {id:'team',label:'Team',icon:'customers'},
@@ -669,11 +671,11 @@ const TABLES={
     fromRow:r=>({id:r.id,partyNo:r.party_no,name:r.name,category:r.category,contact:r.contact,phone:r.phone,email:r.email,address:r.address,gstin:r.gstin,openingBalance:Number(r.opening_balance)||0,discountType:r.discount_type,discountValue:Number(r.discount_value)||0,notes:r.notes,createdAt:r.created_at,partyType:r.party_type||'customer',source:r.source||'',importedAt:r.imported_at||'',sourceCreated:r.source_created||'',pan:r.pan||'',gstType:r.gst_type||'',city:r.city||'',state:r.state||'',pincode:r.pincode||'',shippingAddress:r.shipping_address||'',creditPeriod:r.credit_period,creditLimit:r.credit_limit}),
     toRow:o=>({id:o.id,name:o.name,category:o.category||'regular',contact:o.contact||'',phone:o.phone||'',email:o.email||'',address:o.address||'',gstin:o.gstin||'',opening_balance:Number(o.openingBalance)||0,discount_type:o.discountType||'percent',discount_value:Number(o.discountValue)||0,notes:o.notes||'',party_type:o.partyType||'customer'})},
   payments:{table:'dieshop_payments',
-    fromRow:r=>({id:r.id,customerId:r.party_id,date:r.pay_date,amount:Number(r.amount)||0,mode:r.mode,orderId:r.order_ref,invoiceId:r.invoice_id||'',notes:r.notes,createdAt:r.created_at}),
-    toRow:o=>({id:o.id,party_id:o.customerId,pay_date:o.date,amount:Number(o.amount)||0,mode:o.mode||'Cash',order_ref:o.orderId||'',invoice_id:o.invoiceId||null,notes:o.notes||''})},
+    fromRow:r=>({id:r.id,customerId:r.party_id,date:r.pay_date,amount:Number(r.amount)||0,mode:r.mode,orderId:r.order_ref,invoiceId:r.invoice_id||'',accountId:r.account_id||'',notes:r.notes,createdAt:r.created_at}),
+    toRow:o=>({id:o.id,party_id:o.customerId,pay_date:o.date,amount:Number(o.amount)||0,mode:o.mode||'Cash',order_ref:o.orderId||'',invoice_id:o.invoiceId||null,account_id:o.accountId||null,notes:o.notes||''})},
   vtx:{table:'dieshop_vendor_txn',
-    fromRow:r=>({id:r.id,customerId:r.party_id,kind:r.kind,date:r.txn_date,ref:r.ref||'',amount:Number(r.amount)||0,mode:r.mode,notes:r.notes,createdAt:r.created_at}),
-    toRow:o=>({id:o.id,party_id:o.customerId,kind:o.kind,txn_date:o.date,ref:o.ref||'',amount:Number(o.amount)||0,mode:o.mode||'Cash',notes:o.notes||''})}
+    fromRow:r=>({id:r.id,customerId:r.party_id,kind:r.kind,date:r.txn_date,ref:r.ref||'',amount:Number(r.amount)||0,mode:r.mode,accountId:r.account_id||'',notes:r.notes,createdAt:r.created_at}),
+    toRow:o=>({id:o.id,party_id:o.customerId,kind:o.kind,account_id:o.accountId||null,txn_date:o.date,ref:o.ref||'',amount:Number(o.amount)||0,mode:o.mode||'Cash',notes:o.notes||''})}
 };
 
 function colName(key){return key.replace('dieshop:','');}
@@ -690,8 +692,8 @@ function isManager(){return ['owner','partner'].includes(roleOf());}
 const ROLE_LABEL={owner:'Owner',partner:'Managing Partner',accountant:'Accountant',designer:'Designer',operator:'Operator'};
 const ROLE_TABS={
   owner:null,
-  partner:['dashboard','dies','jobs','invoices','reports','expenses','partnership','gallery','cutting','designs','payments','customers','maintenance'],
-  accountant:['dashboard','jobs','invoices','reports','expenses','gallery','payments','customers'],
+  partner:['dashboard','dies','jobs','invoices','reports','expenses','partnership','gallery','cutting','designs','payments','accounts','customers','maintenance'],
+  accountant:['dashboard','jobs','invoices','reports','expenses','gallery','payments','accounts','customers'],
   designer:['dashboard','dies','jobs','gallery','designs','customers'],
   operator:['dashboard','dies','jobs','gallery','cutting','maintenance']};
 function tabAllowed(id){const a=ROLE_TABS[roleOf()];return a===null||(a&&a.includes(id))||(!ME);}
@@ -898,6 +900,7 @@ function renderAll(){
   renderCutting();
   renderDesigns();
   renderPayments();
+  renderAccounts();
   renderCustomers();
   renderMaintenance();
 }
@@ -1137,6 +1140,7 @@ function openVtxForm(kind,cid,id){
       <div class="field"><label for="v_amount">Amount (₹) *</label><input id="v_amount" type="number" inputmode="decimal" min="0" value="${editing?editing.amount:''}"></div>
     </div>
     ${kind==='bill'?`<div class="field"><label for="v_ref">Bill no.</label><input id="v_ref" value="${esc(editing?.ref)}"></div>`:`<div class="field"><label for="v_mode">Mode</label><select id="v_mode">${PAY_MODES.map(m=>`<option ${editing&&editing.mode===m?'selected':''}>${m}</option>`).join('')}</select></div>`}
+    ${kind==='pay'?accSelect('v_account',editing?editing.accountId:defAcc(),'Kis account se diya'):''}
     <div class="field"><label for="v_notes">Notes</label><textarea id="v_notes">${esc(editing?.notes)}</textarea></div>
     ${editing?`<button class="btn btn-danger" type="button" onclick="deleteVtx('${editing.id}')">Ye entry delete karo</button>`:''}`;
   document.getElementById('modalSaveBtn').style.display='';
@@ -1149,7 +1153,9 @@ async function saveVtx(kind,cid,id){
   const ed=id?VTX.find(t=>t.id===id):null;
   const obj={id:id||crypto.randomUUID(),customerId:cid,kind,date:document.getElementById('v_date').value||todayISO(),amount,
     ref:kind==='bill'?document.getElementById('v_ref').value.trim():'',mode:kind==='pay'?document.getElementById('v_mode').value:'',
+    accountId:kind==='pay'?((document.getElementById('v_account')||{}).value||''):'',
     notes:document.getElementById('v_notes').value.trim(),createdAt:ed?ed.createdAt:new Date().toISOString()};
+  if(obj.accountId) setLastAcc(obj.accountId);
   const i=VTX.findIndex(t=>t.id===id); if(i>-1) VTX[i]=obj; else VTX.push(obj);
   if(await setList('dieshop:vtx',VTX)){closeModal();showToast(kind==='bill'?'Purchase bill save ho gaya.':'Payment save ho gayi.');renderAll();}
 }
@@ -1789,7 +1795,7 @@ function renderPayments(){
       <div class="row-top">
         <div>
           <div class="row-title">${esc(cust?cust.name:'Unknown customer')}</div>
-          <div class="row-sub">${esc(p.mode||'—')}${inv?' · '+esc(inv.invoiceNo):' · Advance'}</div>
+          <div class="row-sub">${esc(p.mode||'—')}${p.accountId?' → '+esc(accName(p.accountId)):''}${inv?' · '+esc(inv.invoiceNo):' · Advance'}</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
           <span class="plate green">${fmtMoney(p.amount)}</span>
@@ -1820,6 +1826,7 @@ function openPaymentForm(id,pre){
       <div class="field"><label for="f_mode">Mode</label><select id="f_mode">${PAY_MODES.map(m=>`<option value="${m}" ${editing&&editing.mode===m?'selected':''}>${m}</option>`).join('')}</select></div>
       <div class="field"><label for="f_invoiceId">Invoice (optional)</label><select id="f_invoiceId"></select></div>
     </div>
+    ${accSelect('f_account',editing?editing.accountId:defAcc(),'Paisa kis account me aaya')}
     <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes">${esc(editing?.notes)}</textarea></div>
   `;
   document.getElementById('modalSaveBtn').onclick=()=>savePayment(id);
@@ -1844,6 +1851,7 @@ async function savePayment(id){
     mode:document.getElementById('f_mode').value,
     orderId:editing?editing.orderId:'',
     invoiceId:document.getElementById('f_invoiceId').value||'',
+    accountId:(document.getElementById('f_account')||{}).value||'',
     notes:document.getElementById('f_notes').value.trim(),
     createdAt:editing?editing.createdAt:new Date().toISOString(),
   };
@@ -1861,6 +1869,7 @@ async function savePayment(id){
       }
     }
   }
+  setLastAcc(obj.accountId);
   const idx=PAYMENTS.findIndex(p=>p.id===id);
   if(idx>-1) PAYMENTS[idx]=obj; else PAYMENTS.push(obj);
   if(extra>0) PAYMENTS.push(Object.assign({},obj,{id:crypto.randomUUID(),invoiceId:'',amount:extra,notes:((obj.notes||'')+' (advance, bill se zyada)').trim()}));
@@ -2906,8 +2915,10 @@ function monthLabel(m){const [y,mm]=m.split('-');return new Date(+y,+mm-1,1).toL
 async function fetchFinance(){
   const [e,c,d,cl]=await Promise.all([pageAll('dieshop_expenses'),pageAll('dieshop_capital'),pageAll('dieshop_drawings'),pageAll('dieshop_profit_closings','month')]);
   try{HIST=(await pageAll('dieshop_hist_payments')).map(r=>({id:r.id,customerId:r.party_id,date:r.pay_date,voucher:r.voucher_no,mode:r.mode,amount:Number(r.amount)||0,allocations:r.allocations||[]}));}catch(e){HIST=[];}
+  try{ACCOUNTS=(await pageAll('dieshop_accounts')).map(r=>({id:r.id,name:r.name,kind:r.kind,opening:Number(r.opening_balance)||0,active:r.active!==false,sort:r.sort||0,notes:r.notes||'',createdAt:r.created_at})).sort((a,b)=>a.sort-b.sort||(a.createdAt||'').localeCompare(b.createdAt||''));
+    AENT=(await pageAll('dieshop_account_entries')).map(r=>({id:r.id,date:r.entry_date,kind:r.kind,from:r.from_account||'',to:r.to_account||'',amount:Number(r.amount)||0,notes:r.notes||'',createdAt:r.created_at}));}catch(e){ACCOUNTS=[];AENT=[];}
   META.expenses={};META.capital={};META.drawings={};
-  EXPENSES=e.map(r=>{META.expenses[r.id]={by:r.updated_by_name,at:r.updated_at};return {id:r.id,date:r.expense_date,category:r.category,amount:Number(r.amount)||0,paidTo:r.paid_to,notes:r.notes,proofPath:r.proof_path||''};});
+  EXPENSES=e.map(r=>{META.expenses[r.id]={by:r.updated_by_name,at:r.updated_at};return {id:r.id,date:r.expense_date,category:r.category,amount:Number(r.amount)||0,paidTo:r.paid_to,notes:r.notes,proofPath:r.proof_path||'',accountId:r.account_id||''};});
   CAPITAL=c.map(r=>{META.capital[r.id]={by:r.updated_by_name,at:r.updated_at};return {id:r.id,date:r.entry_date,partner:r.partner,kind:r.kind,amount:Number(r.amount)||0,description:r.description};});
   DRAWINGS=d.map(r=>{META.drawings[r.id]={by:r.updated_by_name,at:r.updated_at};return {id:r.id,date:r.draw_date,partner:r.partner,amount:Number(r.amount)||0,notes:r.notes};});
   CLOSINGS=cl.map(r=>({month:r.month,status:r.status,basis:r.basis,billed:Number(r.revenue_billed)||0,received:Number(r.revenue_received)||0,revenue:Number(r.revenue_used)||0,expenses:Number(r.expenses)||0,net:Number(r.net_profit)||0,aqPct:Number(r.aquib_pct),hsPct:Number(r.hassan_pct),aqShare:Number(r.aquib_share)||0,hsShare:Number(r.hassan_share)||0,closedAt:r.closed_at,closedBy:r.closed_by_name,notes:r.notes}));
@@ -2961,7 +2972,7 @@ function renderExpenses(){
   listEl.innerHTML=list.map(e=>`
     <div class="row-card">
       <div class="row-top">
-        <div><div class="row-title">${esc(catLabel(e.category))}</div><div class="row-sub">${fmtDate(e.date)}${e.paidTo?' · '+esc(e.paidTo):''}</div></div>
+        <div><div class="row-title">${esc(catLabel(e.category))}</div><div class="row-sub">${fmtDate(e.date)}${e.paidTo?' · '+esc(e.paidTo):''}${e.accountId?' · '+esc(accName(e.accountId)):''}</div></div>
         <div style="display:flex;align-items:center;gap:6px;"><span class="plate red">${fmtMoney(e.amount)}</span>
           <div class="row-actions"><button class="icon-btn" aria-label="Edit expense" onclick="openExpenseForm('${e.id}')">${ICON.edit}</button><button class="icon-btn" aria-label="Delete expense" onclick="deleteExpense('${e.id}')">${ICON.trash}</button></div></div>
       </div>
@@ -2985,6 +2996,7 @@ function openExpenseForm(id){
       <div class="field"><label for="f_amount">Amount (₹) *</label><input id="f_amount" type="number" inputmode="decimal" min="0" step="any" value="${e?e.amount:''}"></div>
     </div>
     <div class="field"><label for="f_cat">Category</label><select id="f_cat">${EXP_CATS.map(c=>`<option value="${c.v}" ${e&&e.category===c.v?'selected':''}>${c.l}</option>`).join('')}</select></div>
+    ${accSelect('f_account',e?e.accountId:defAcc(),'Kis account se diya')}
     <div class="field"><label for="f_paidto">Kisko diya</label><input id="f_paidto" value="${esc(e?e.paidTo:'')}" placeholder="e.g. Landlord, supplier"></div>
     <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes">${esc(e?e.notes:'')}</textarea></div>
     <div><div class="group-label" style="margin:0;">Proof ki photo (optional)</div><div class="thumbs" id="expProof"></div>
@@ -3016,7 +3028,8 @@ async function saveExpense(){
       const {error}=await sb.storage.from(BUCKET).upload(uploaded,EF.img.blob,{contentType:EF.img.blob.type||'image/jpeg'});
       if(error) throw error; proof=uploaded;
     }
-    const row={id:EF.id,expense_date:document.getElementById('f_date').value||todayISO(),category:document.getElementById('f_cat').value,amount,paid_to:document.getElementById('f_paidto').value.trim(),notes:document.getElementById('f_notes').value.trim(),proof_path:proof};
+    const accV=(document.getElementById('f_account')||{}).value||''; if(accV) setLastAcc(accV);
+    const row={account_id:accV||null,id:EF.id,expense_date:document.getElementById('f_date').value||todayISO(),category:document.getElementById('f_cat').value,amount,paid_to:document.getElementById('f_paidto').value.trim(),notes:document.getElementById('f_notes').value.trim(),proof_path:proof};
     const {error}=await sb.from('dieshop_expenses').upsert(row,{onConflict:'id'});
     if(error) throw error;
     if(EF.oldPath&&EF.oldPath!==proof) sb.storage.from(BUCKET).remove([EF.oldPath]);
@@ -3208,8 +3221,172 @@ async function impRun(){
   finally{ btn.disabled=false; btn.textContent='Save'; }
 }
 
+
+/* ===================== ACCOUNTS (Bank & Cash book) ===================== */
+const ACC_KIND={bank:'Bank',cash:'Cash',upi:'UPI / Number',person:'Partner / Agent',other:'Other'};
+const ACC_QUICK=[['HDFC Bank','bank'],['Cash','cash'],['Hassan ka account','person'],['Aquib ka number','upi'],['Agent ka account','person']];
+function accName(id){const a=ACCOUNTS.find(x=>x.id===id);return a?a.name:'';}
+function lastAcc(){try{return localStorage.getItem('dietrack:lastAcc')||'';}catch(e){return '';}}
+function setLastAcc(v){try{if(v) localStorage.setItem('dietrack:lastAcc',v);}catch(e){}}
+function defAcc(){const l=lastAcc();return ACCOUNTS.some(a=>a.id===l&&a.active)?l:'';}
+function accSelect(id,sel,label){
+  if(!ACCOUNTS.length) return '';
+  const opts=ACCOUNTS.filter(a=>a.active||a.id===sel);
+  return `<div class="field"><label for="${id}">${label}</label><select id="${id}"><option value="">— Account nahi chuna —</option>${opts.map(a=>`<option value="${a.id}" ${a.id===sel?'selected':''}>${esc(a.name)}</option>`).join('')}</select></div>`;
+}
+function accRows(a){
+  const rows=[];
+  PAYMENTS.filter(p=>p.accountId===a.id).forEach(p=>rows.push({date:p.date,at:p.createdAt||'',label:'Mila — '+partyName(p.customerId)+(p.mode?' ('+p.mode+')':''),inn:p.amount,out:0}));
+  VTX.filter(t=>t.kind==='pay'&&t.accountId===a.id).forEach(t=>rows.push({date:t.date,at:t.createdAt||'',label:'Diya — '+partyName(t.customerId)+(t.mode?' ('+t.mode+')':''),inn:0,out:t.amount}));
+  EXPENSES.filter(e=>e.accountId===a.id).forEach(e=>rows.push({date:e.date,at:'',label:'Kharcha — '+catLabel(e.category)+(e.paidTo?' · '+e.paidTo:''),inn:0,out:e.amount}));
+  AENT.forEach(x=>{
+    if(x.kind==='transfer'){
+      if(x.to===a.id) rows.push({date:x.date,at:x.createdAt||'',eid:x.id,label:'Transfer aaya — '+accName(x.from)+' se'+(x.notes?' · '+x.notes:''),inn:x.amount,out:0});
+      if(x.from===a.id) rows.push({date:x.date,at:x.createdAt||'',eid:x.id,label:'Transfer gaya — '+accName(x.to)+' ko'+(x.notes?' · '+x.notes:''),inn:0,out:x.amount});
+    }else if(x.kind==='in'&&x.to===a.id) rows.push({date:x.date,at:x.createdAt||'',eid:x.id,label:'Paisa aaya'+(x.notes?' — '+x.notes:''),inn:x.amount,out:0});
+    else if(x.kind==='out'&&x.from===a.id) rows.push({date:x.date,at:x.createdAt||'',eid:x.id,label:'Paisa gaya'+(x.notes?' — '+x.notes:''),inn:0,out:x.amount});
+  });
+  rows.sort((p,q)=>(p.date||'').localeCompare(q.date||'')||(p.at||'').localeCompare(q.at||''));
+  let run=a.opening; rows.forEach(r=>{run=r2(run+r.inn-r.out);r.bal=run;});
+  return rows;
+}
+function accBalance(a){const rows=accRows(a);return rows.length?rows[rows.length-1].bal:r2(a.opening);}
+function accUnassigned(){
+  const p=PAYMENTS.filter(x=>!x.accountId), v=VTX.filter(x=>x.kind==='pay'&&!x.accountId), e=EXPENSES.filter(x=>!x.accountId);
+  return {p,v,e,n:p.length+v.length+e.length,inn:p.reduce((s,x)=>s+x.amount,0),out:v.reduce((s,x)=>s+x.amount,0)+e.reduce((s,x)=>s+x.amount,0)};
+}
+function renderAccounts(){
+  const el=document.getElementById('sec-accounts'); if(!el) return;
+  if(!READY){el.innerHTML=loadingBlock();return;}
+  if(!canFinance()){el.innerHTML='';return;}
+  const mon=todayISO().slice(0,7), mgr=isManager();
+  const act=ACCOUNTS.filter(a=>a.active), total=r2(act.reduce((s,a)=>s+accBalance(a),0)), un=accUnassigned();
+  const cards=ACCOUNTS.map(a=>{
+    const rows=accRows(a), bal=rows.length?rows[rows.length-1].bal:r2(a.opening);
+    const mi=r2(rows.filter(r=>(r.date||'').startsWith(mon)&&!r.label.startsWith('Transfer')).reduce((s,r)=>s+r.inn,0)), mo=r2(rows.filter(r=>(r.date||'').startsWith(mon)&&!r.label.startsWith('Transfer')).reduce((s,r)=>s+r.out,0));
+    return `<div class="row-card"${a.active?'':' style="opacity:.6"'}>
+      <div class="row-top"><div><div class="row-title">${esc(a.name)}</div><div class="row-sub">${ACC_KIND[a.kind]||''}${a.active?'':' · band'}</div></div>
+        <span class="plate ${bal<0?'red':'green'}">${fmtMoney(bal)}</span></div>
+      <div class="row-meta"><span><b>Is mahine aaya:</b> ${fmtMoney(mi)}</span><span><b>Gaya:</b> ${fmtMoney(mo)}</span></div>
+      <div class="team-actions"><button class="btn btn-ghost btn-sm" onclick="openAccountBook('${a.id}')">Book / Statement</button>${mgr?`<button class="btn btn-ghost btn-sm" onclick="openAccountForm('${a.id}')">Edit</button>`:''}</div>
+    </div>`;}).join('');
+  el.innerHTML=`
+    <div class="section-head">
+      <div><div class="section-title">Accounts</div><div class="section-sub">Bank, cash aur partner accounts · sab milake ${fmtMoney(total)}</div></div>
+      ${mgr?`<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-ghost" onclick="openAEntryForm('transfer')">Transfer</button><button class="btn btn-ghost" onclick="openAEntryForm('in')">Paisa aaya</button><button class="btn btn-ghost" onclick="openAEntryForm('out')">Paisa gaya</button><button class="btn btn-primary" onclick="openAccountForm()">${ICON.plus} Account</button></div>`:''}
+    </div>
+    ${un.n&&ACCOUNTS.length?`<div class="row-card" style="border-left:3px solid var(--red);margin-bottom:12px;"><div class="row-title">${un.n} entry me account nahi chuna</div><div class="row-sub">Payments ${fmtMoney(un.inn)} · kharcha/vendor ${fmtMoney(un.out)}. Inka paisa kisi account ke balance me nahi ginta.</div>${mgr?`<div class="team-actions"><button class="btn btn-ghost btn-sm" onclick="openAssignAcc()">Ek account chuno</button></div>`:''}</div>`:''}
+    ${ACCOUNTS.length?`<div class="data-list">${cards}</div>`:`<div class="empty-state">${ICON.box}<div class="et">Abhi koi account nahi</div><div class="es">Jahan jahan paisa aata hai (Bank, Cash, Hassan, Aquib ka number, Agent) wo yahan banao. Phir har payment me chuno ki paisa kahan aaya.</div>${mgr?`<button class="btn btn-primary" onclick="quickAccounts()">5 account ek saath banao</button> <button class="btn btn-ghost" onclick="openAccountForm()">Apna account banao</button>`:''}</div>`}
+    <div class="login-hint" style="margin-top:12px;">Balance = opening + payment mila + transfer aaya − kharcha − vendor ko diya − transfer gaya. Opening balance me aaj ka asli bank/cash balance daalo.</div>`;
+}
+async function quickAccounts(){
+  const {error}=await sb.from('dieshop_accounts').insert(ACC_QUICK.map(([name,kind],i)=>({name,kind,sort:i})));
+  if(error){showToast(error.message,true);return;}
+  await fetchFinance(); renderAll(); showToast('Account ban gaye. Edit se opening balance daalo.');
+}
+function openAccountForm(id){
+  const a=id?ACCOUNTS.find(x=>x.id===id):null;
+  document.getElementById('modalTitle').textContent=a?'Account edit':'Naya account';
+  document.getElementById('modalBody').innerHTML=`
+    <div class="field"><label for="ac_name">Naam *</label><input id="ac_name" value="${esc(a?a.name:'')}" placeholder="e.g. HDFC Bank, Cash, Hassan"></div>
+    <div class="field-row"><div class="field"><label for="ac_kind">Type</label><select id="ac_kind">${Object.keys(ACC_KIND).map(k=>`<option value="${k}" ${a&&a.kind===k?'selected':''}>${ACC_KIND[k]}</option>`).join('')}</select></div>
+    <div class="field"><label for="ac_open">Opening balance (₹)</label><input id="ac_open" type="number" inputmode="decimal" step="any" value="${a?a.opening:0}"></div></div>
+    <div class="field"><label><input type="checkbox" id="ac_active" ${!a||a.active?'checked':''}> Chalu hai</label></div>
+    <div class="field"><label for="ac_notes">Notes (account no., UPI etc.)</label><textarea id="ac_notes">${esc(a?a.notes:'')}</textarea></div>
+    ${a?`<button class="btn btn-danger" type="button" onclick="deleteAccount('${a.id}')">Account delete karo</button>`:''}`;
+  document.getElementById('modalSaveBtn').onclick=()=>saveAccount(id);
+  openModal();
+}
+async function saveAccount(id){
+  const name=document.getElementById('ac_name').value.trim(); if(!name){showToast('Naam likho.',true);return;}
+  const row={name,kind:document.getElementById('ac_kind').value,opening_balance:Number(document.getElementById('ac_open').value)||0,active:document.getElementById('ac_active').checked,notes:document.getElementById('ac_notes').value.trim()};
+  const q=id?sb.from('dieshop_accounts').update(row).eq('id',id):sb.from('dieshop_accounts').insert(Object.assign(row,{sort:ACCOUNTS.length}));
+  const {error}=await q; if(error){showToast(/duplicate|unique/i.test(error.message)?'Is naam ka account pehle se hai.':error.message,true);return;}
+  await fetchFinance(); closeModal(); renderAll(); showToast('Account save ho gaya.');
+}
+async function deleteAccount(id){
+  const a=ACCOUNTS.find(x=>x.id===id); if(!a) return;
+  if(accRows(a).length){showToast('Is account me entries hain. Delete ki jagah "Chalu hai" band kar do.',true);return;}
+  if(!confirm('Account "'+a.name+'" delete karein?')) return;
+  const {error}=await sb.from('dieshop_accounts').delete().eq('id',id); if(error){showToast(error.message,true);return;}
+  await fetchFinance(); closeModal(); renderAll(); showToast('Account delete ho gaya.');
+}
+function openAEntryForm(kind,id){
+  const x=id?AENT.find(e=>e.id===id):null; kind=x?x.kind:kind;
+  if(!ACCOUNTS.length){showToast('Pehle account banao.',true);return;}
+  const opt=sel=>ACCOUNTS.filter(a=>a.active||a.id===sel).map(a=>`<option value="${a.id}" ${a.id===sel?'selected':''}>${esc(a.name)}</option>`).join('');
+  document.getElementById('modalTitle').textContent=kind==='transfer'?'Account se account transfer':kind==='in'?'Paisa aaya (bina party ke)':'Paisa gaya (bina party ke)';
+  document.getElementById('modalBody').innerHTML=`
+    <div class="field-row"><div class="field"><label for="ae_date">Date</label><input id="ae_date" type="date" value="${x?x.date:todayISO()}"></div>
+    <div class="field"><label for="ae_amount">Amount (₹) *</label><input id="ae_amount" type="number" inputmode="decimal" step="any" value="${x?x.amount:''}"></div></div>
+    ${kind!=='in'?`<div class="field"><label for="ae_from">${kind==='transfer'?'Kis account se':'Kis account se gaya'}</label><select id="ae_from">${opt(x?x.from:defAcc())}</select></div>`:''}
+    ${kind!=='out'?`<div class="field"><label for="ae_to">${kind==='transfer'?'Kis account me gaya':'Kis account me aaya'}</label><select id="ae_to">${opt(x?x.to:'')}</select></div>`:''}
+    <div class="field"><label for="ae_notes">Notes (kaun / kyu)</label><textarea id="ae_notes">${esc(x?x.notes:'')}</textarea></div>
+    <div class="login-hint">${kind==='transfer'?'Jaise Hassan ke account se HDFC me, ya Cash bank me jama kiya.':kind==='in'?'Jaise partner ne paisa dala ya koi aur income jo party payment nahi hai.':'Jaise partner ne nikala ya koi aur kharcha jo Expenses me nahi dalna.'}</div>
+    ${x?`<button class="btn btn-danger" type="button" onclick="deleteAEntry('${x.id}')">Ye entry delete karo</button>`:''}`;
+  document.getElementById('modalSaveBtn').onclick=()=>saveAEntry(kind,id);
+  openModal();
+}
+async function saveAEntry(kind,id){
+  const amount=Number(document.getElementById('ae_amount').value)||0; if(!(amount>0)){showToast('Amount daalo.',true);return;}
+  const f=document.getElementById('ae_from'), t=document.getElementById('ae_to');
+  const row={entry_date:document.getElementById('ae_date').value||todayISO(),kind,amount,notes:document.getElementById('ae_notes').value.trim(),from_account:f?f.value||null:null,to_account:t?t.value||null:null};
+  if(kind==='transfer'&&row.from_account===row.to_account){showToast('Dono account alag chuno.',true);return;}
+  const q=id?sb.from('dieshop_account_entries').update(row).eq('id',id):sb.from('dieshop_account_entries').insert(row);
+  const {error}=await q; if(error){showToast(error.message,true);return;}
+  await fetchFinance(); closeModal(); renderAll(); showToast('Entry save ho gayi.');
+}
+async function deleteAEntry(id){
+  if(!confirm('Ye entry delete karein?')) return;
+  const {error}=await sb.from('dieshop_account_entries').delete().eq('id',id); if(error){showToast(error.message,true);return;}
+  await fetchFinance(); closeModal(); renderAll(); showToast('Delete ho gaya.');
+}
+function openAssignAcc(){
+  const un=accUnassigned();
+  document.getElementById('modalTitle').textContent='Bina account wali entries';
+  document.getElementById('modalBody').innerHTML=`
+    <div class="row-sub">${un.p.length} payment (${fmtMoney(un.inn)}), ${un.v.length} vendor payment aur ${un.e.length} kharcha (kul ${fmtMoney(un.out)}) me account nahi chuna. Sabko ek hi account me daalna ho to yahan chuno. Alag-alag ke liye us entry ko Edit karke account chuno.</div>
+    <div class="field"><label for="as_acc">Account</label><select id="as_acc">${ACCOUNTS.filter(a=>a.active).map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></div>`;
+  document.getElementById('modalSaveBtn').onclick=async()=>{
+    const acc=document.getElementById('as_acc').value; if(!acc) return;
+    PAYMENTS.forEach(p=>{if(!p.accountId) p.accountId=acc;}); VTX.forEach(t=>{if(t.kind==='pay'&&!t.accountId) t.accountId=acc;});
+    const ok=await setList('dieshop:payments',PAYMENTS)&&await setList('dieshop:vtx',VTX);
+    const {error}=await sb.from('dieshop_expenses').update({account_id:acc}).is('account_id',null);
+    if(!ok||error){showToast((error&&error.message)||'Save nahi hua.',true);return;}
+    await fetchFinance(); closeModal(); renderAll(); showToast('Ho gaya.');
+  };
+  openModal();
+}
+let accBookMonth='';
+function openAccountBook(id,month){
+  const a=ACCOUNTS.find(x=>x.id===id); if(!a) return; if(month!==undefined) accBookMonth=month;
+  const all=accRows(a), rows=accBookMonth?all.filter(r=>(r.date||'').startsWith(accBookMonth)):all;
+  const months=[...new Set(all.map(r=>(r.date||'').slice(0,7)).filter(Boolean))].sort().reverse();
+  const inn=r2(rows.reduce((s,r)=>s+r.inn,0)), out=r2(rows.reduce((s,r)=>s+r.out,0));
+  const li=rows.slice().reverse().map(r=>`<li><span class="mtitle">${fmtDate(r.date)} · ${esc(r.label)}${r.eid?` <a href="#" onclick="event.preventDefault();openAEntryForm('','${r.eid}')" style="font-size:12px">edit</a>`:''}<br><span style="font-weight:400;color:${r.inn?'var(--green)':'var(--red)'}">${r.inn?'+ '+fmtMoney(r.inn):'− '+fmtMoney(r.out)}</span></span><span class="msub">${fmtMoney(r.bal)}</span></li>`).join('');
+  document.getElementById('modalTitle').textContent='Account book';
+  document.getElementById('modalBody').innerHTML=`
+    <div><div class="row-title">${esc(a.name)}</div><div class="row-sub">${ACC_KIND[a.kind]||''}</div></div>
+    <div class="plate-grid" style="margin:0;"><div class="stat-plate"><div class="num">${fmtMoney(a.opening)}</div><div class="lbl">Opening</div></div>
+      <div class="stat-plate"><div class="num">${fmtMoney(inn)}</div><div class="lbl">Aaya</div></div>
+      <div class="stat-plate"><div class="num">${fmtMoney(out)}</div><div class="lbl">Gaya</div></div>
+      <div class="stat-plate accent"><div class="num">${fmtMoney(all.length?all[all.length-1].bal:a.opening)}</div><div class="lbl">Balance abhi</div></div></div>
+    <select class="filter-select" onchange="openAccountBook('${a.id}',this.value)"><option value="">Sab din</option>${months.map(m=>`<option value="${m}" ${accBookMonth===m?'selected':''}>${monthLabel(m)}</option>`).join('')}</select>
+    ${li?`<ul class="mini-list">${li}</ul>`:'<div class="empty-mini">Is account me abhi koi entry nahi.</div>'}
+    <button class="btn btn-ghost" onclick="printAccountBook('${a.id}')">Print / PDF</button>`;
+  openModal(); document.getElementById('modalSaveBtn').style.display='none';
+}
+function printAccountBook(id){
+  const a=ACCOUNTS.find(x=>x.id===id); if(!a) return;
+  const all=accRows(a), rows=accBookMonth?all.filter(r=>(r.date||'').startsWith(accBookMonth)):all;
+  printDoc('Account book '+a.name,`<h2 style="margin:0">${esc(waBiz())}</h2><div>Account book — <b>${esc(a.name)}</b>${accBookMonth?' · '+monthLabel(accBookMonth):''}</div>
+    <table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:13px"><thead><tr><th align="left">Date</th><th align="left">Detail</th><th align="right">Aaya</th><th align="right">Gaya</th><th align="right">Balance</th></tr></thead><tbody>
+    <tr><td></td><td>Opening</td><td></td><td></td><td align="right">${fmtMoney(a.opening)}</td></tr>
+    ${rows.map(r=>`<tr><td>${fmtDate(r.date)}</td><td>${esc(r.label)}</td><td align="right">${r.inn?fmtMoney(r.inn):''}</td><td align="right">${r.out?fmtMoney(r.out):''}</td><td align="right">${fmtMoney(r.bal)}</td></tr>`).join('')}</tbody></table>`);
+}
+
 /* ===================== BACKUP ===================== */
-const BK_TABLES=[['parties','id'],['payments','id'],['vendor_txn','id'],['jobs','id'],['job_items','id'],['job_images','id'],['invoices','id'],['invoice_lines','id'],['expenses','id'],['capital','id'],['drawings','id'],['profit_closings','month'],['settings','key'],['records','id'],['profiles','user_id'],['audit_log','id']];
+const BK_TABLES=[['accounts','id'],['account_entries','id'],['hist_payments','id'],['parties','id'],['payments','id'],['vendor_txn','id'],['jobs','id'],['job_items','id'],['job_images','id'],['invoices','id'],['invoice_lines','id'],['expenses','id'],['capital','id'],['drawings','id'],['profit_closings','month'],['settings','key'],['records','id'],['profiles','user_id'],['audit_log','id']];
 async function backupFetch(t,ord){
   const rows=[];
   for(let from=0;;from+=1000){
