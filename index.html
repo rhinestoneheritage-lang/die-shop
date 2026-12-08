@@ -2924,10 +2924,12 @@ async function fetchFinance(){
   CLOSINGS=cl.map(r=>({month:r.month,status:r.status,basis:r.basis,billed:Number(r.revenue_billed)||0,received:Number(r.revenue_received)||0,revenue:Number(r.revenue_used)||0,expenses:Number(r.expenses)||0,net:Number(r.net_profit)||0,aqPct:Number(r.aquib_pct),hsPct:Number(r.hassan_pct),aqShare:Number(r.aquib_share)||0,hsShare:Number(r.hassan_share)||0,closedAt:r.closed_at,closedBy:r.closed_by_name,notes:r.notes}));
 }
 /* Same formulas as the database function dieshop_month_figures. */
+function booksStart(){return SETTINGS.books_start||'2026-12-10';}
 function monthFig(m){
-  const billed=r2(INVOICES.filter(i=>i.status==='issued'&&(i.date||'').startsWith(m)).reduce((s,i)=>s+i.subtotal-i.discountAmount,0));
-  const received=r2(PAYMENTS.filter(p=>(p.date||'').startsWith(m)).reduce((s,p)=>s+(Number(p.amount)||0),0));
-  const expenses=r2(EXPENSES.filter(e=>(e.date||'').startsWith(m)).reduce((s,e)=>s+e.amount,0));
+  const bs=booksStart();
+  const billed=r2(INVOICES.filter(i=>i.status==='issued'&&!i.source&&(i.date||'')>=bs&&(i.date||'').startsWith(m)).reduce((s,i)=>s+i.subtotal-i.discountAmount,0));
+  const received=r2(PAYMENTS.filter(p=>(p.date||'')>=bs&&(p.date||'').startsWith(m)).reduce((s,p)=>s+(Number(p.amount)||0),0));
+  const expenses=r2(EXPENSES.filter(e=>(e.date||'')>=bs&&(e.date||'').startsWith(m)).reduce((s,e)=>s+e.amount,0));
   const revenue=basisNow()==='received'?received:billed;
   const net=r2(revenue-expenses), aq=r2(net*aqPct()/100);
   return {billed,received,expenses,revenue,net,aqShare:aq,hsShare:r2(net-aq),aqPct:aqPct(),hsPct:r2(100-aqPct())};
