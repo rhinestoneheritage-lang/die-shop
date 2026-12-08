@@ -459,7 +459,18 @@ main{padding-top:22px;}
       <div class="field"><label for="lg_pass">Password</label><input id="lg_pass" name="password" type="password" autocomplete="current-password" required></div>
       <button class="btn btn-primary" id="lg_btn" type="submit" style="justify-content:center;">Log in</button>
     </form>
-    <div class="login-hint">Username aur password shop owner se lein. Naya account sirf owner bana sakta hai.</div>
+    <div class="login-hint" id="lgHint">Username aur password shop owner se lein.</div>
+    <div style="text-align:center;margin-top:10px;" id="suLinkBox" hidden><a href="#" onclick="event.preventDefault();showSignup(true)" style="font-weight:600;">Naya account banao (Sign up)</a></div>
+    <form id="signupForm" autocomplete="off" hidden>
+      <div class="login-err" id="suErr" hidden></div>
+      <div class="field"><label for="su_name">Aapka naam</label><input id="su_name" required maxlength="60"></div>
+      <div class="field"><label for="su_user">Username (small letters/numbers)</label><input id="su_user" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
+      <div class="field"><label for="su_pass">Password (kam se kam 8)</label><input id="su_pass" type="password" autocomplete="new-password" required></div>
+      <div class="field"><label for="su_pass2">Password dobara</label><input id="su_pass2" type="password" autocomplete="new-password" required></div>
+      <div class="field"><label for="su_code">Shop code (owner se lein)</label><input id="su_code" autocapitalize="none" autocomplete="off" required></div>
+      <button class="btn btn-primary" id="su_btn" type="submit" style="justify-content:center;">Request bhejo</button>
+      <div style="text-align:center;margin-top:10px;"><a href="#" onclick="event.preventDefault();showSignup(false)">Wapas Login par</a></div>
+    </form>
   </div>
 </div>
 
@@ -3360,17 +3371,31 @@ async function loadTeam(){
   const {data}=await sb.from('dieshop_profiles').select('*').order('created_at');
   TEAM=data||[]; renderTeam();
 }
+let SIGNUPCFG=null;
+const ROLE_INFO={
+  owner:'Poora control: sab kuch dekh aur badal sakta hai, team aur backup.',
+  partner:'Managing Partner: sab kaam, paisa, invoices, rates aur partnership. Team nahi badal sakta.',
+  accountant:'Accountant: invoices, payments, parties, kharcha, reports. Rates aur partnership nahi.',
+  designer:'Designer: jobs, designs aur Today Work. Paisa nahi dikhta.',
+  operator:'Operator: jobs, Today Work, dies. Paisa aur bill nahi dikhta.'};
+async function loadSignupCfg(){try{const {data,error}=await sb.rpc('dieshop_get_signup'); SIGNUPCFG=error?null:data;}catch(e){SIGNUPCFG=null;}}
 function renderTeam(){
   const el=document.getElementById('sec-team');
   if(!isOwner()){el.innerHTML='';return;}
+  const pend=TEAM.filter(t=>t.status==='pending'), mem=TEAM.filter(t=>t.status!=='pending');
+  const roleOpts=(sel,noOwner)=>Object.keys(ROLE_LABEL).filter(r=>!(noOwner&&r==='owner')).map(r=>`<option value="${r}" ${r===sel?'selected':''}>${ROLE_LABEL[r]}</option>`).join('');
   el.innerHTML=`
     <div class="section-head">
-      <div><div class="section-title">Team</div><div class="section-sub">${TEAM.length} login${TEAM.length===1?'':'s'}</div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-ghost" onclick="openBusinessForm()">Business details</button><button class="btn btn-primary" onclick="openWorkerForm()">${ICON.plus} Add Worker</button></div>
+      <div><div class="section-title">Team</div><div class="section-sub">${mem.length} login${mem.length===1?'':'s'}${pend.length?' · '+pend.length+' request pending':''}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-ghost" onclick="openBusinessForm()">Business details</button><button class="btn btn-ghost" onclick="openSignupCfg()">Sign-up setting</button><button class="btn btn-primary" onclick="openWorkerForm()">${ICON.plus} Add Worker</button></div>
     </div>
-    <div class="data-list">${TEAM.map(t=>{
+    ${pend.length?`<div class="group-label" style="margin:0 0 6px;">Naye sign-up requests</div><div class="data-list" style="margin-bottom:14px;">${pend.map(t=>`<div class="row-card">
+      <div class="row-top"><div><div class="row-title">${esc(t.display_name)}</div><div class="row-sub">Username: ${esc(t.username)} · ${fmtDate((t.created_at||'').slice(0,10))}</div></div><span class="plate amber">Pending</span></div>
+      <div class="team-actions"><select id="pr_${t.user_id}" class="filter-select">${roleOpts('operator',true)}</select>
+        <button class="btn btn-primary btn-sm" onclick="approveMember('${t.user_id}')">Approve</button>
+        <button class="btn btn-danger btn-sm" onclick="rejectMember('${t.user_id}')">Reject</button></div></div>`).join('')}</div>`:''}
+    <div class="data-list">${mem.map(t=>{
       const self=ME&&t.user_id===ME.user_id;
-      const dieshopAcct=t.role!=='owner'||true;
       return `<div class="row-card">
         <div class="row-top">
           <div><div class="row-title">${esc(t.display_name)}${self?' (you)':''}</div><div class="row-sub">Username: ${esc(t.username)}</div></div>
@@ -3380,11 +3405,47 @@ function renderTeam(){
           </div>
         </div>
         ${self?'':`<div class="team-actions">
+          <select class="filter-select" aria-label="Role" onchange="changeRole('${t.user_id}',this.value)">${roleOpts(t.role)}</select>
           <button class="btn btn-ghost btn-sm" onclick="openResetForm('${t.user_id}')">Reset password</button>
           <button class="btn btn-sm ${t.active?'btn-danger':'btn-ghost'}" onclick="toggleActive('${t.user_id}',${!t.active})">${t.active?'Disable':'Enable'}</button>
         </div>`}
       </div>`;}).join('')}</div>
-    <div class="login-hint">Worker apne username aur password se login karega. Disable karne par uska access band ho jata hai, par uski entries rehti hain.</div>`;
+    <div class="group-label" style="margin:14px 0 6px;">Role kya kar sakta hai</div>
+    <ul class="mini-list">${Object.keys(ROLE_INFO).map(r=>`<li><span class="mtitle">${ROLE_LABEL[r]}</span><span class="msub">${esc(ROLE_INFO[r])}</span></li>`).join('')}</ul>
+    <div class="login-hint">Naya banda login page se "Sign up" kare, ya aap "Add Worker" se seedha bana do. Disable karne par access band ho jata hai, par entries rehti hain.</div>`;
+}
+async function approveMember(id){
+  const role=document.getElementById('pr_'+id).value;
+  const {error}=await sb.rpc('dieshop_approve_member',{p_user:id,p_role:role});
+  if(error){showToast(error.message,true);return;}
+  showToast('Approve ho gaya — ab wo login kar sakta hai.'); loadTeam();
+}
+async function rejectMember(id){
+  if(!confirm('Is request ko reject karein? Account hata diya jayega.')) return;
+  const {error}=await sb.rpc('dieshop_reject_member',{p_user:id});
+  if(error){showToast(error.message,true);return;}
+  showToast('Request reject ho gayi.'); loadTeam();
+}
+async function changeRole(id,role){
+  const {error}=await sb.rpc('dieshop_set_role',{p_user:id,p_role:role});
+  if(error){showToast(error.message,true);loadTeam();return;}
+  showToast('Role badal gaya. Uske agle login se lagega.'); loadTeam();
+}
+async function openSignupCfg(){
+  await loadSignupCfg();
+  const c=SIGNUPCFG||{enabled:false,code:''};
+  document.getElementById('modalTitle').textContent='Sign-up setting';
+  document.getElementById('modalBody').innerHTML=`
+    <div class="row-sub">Sign-up chalu karoge to login page par "Naya account banao" aayega. Sirf wahi banda request bhej sakta hai jise aap Shop code do. Request aane ke baad aap role dekar Approve karoge — tab tak wo kuch nahi dekh sakta.</div>
+    <div class="field"><label><input type="checkbox" id="sc_on" ${c.enabled?'checked':''}> Sign-up chalu rakho</label></div>
+    <div class="field"><label for="sc_code">Shop code (kam se kam 4 akshar)</label><input id="sc_code" autocomplete="off" value="${esc(c.code)}"></div>`;
+  document.getElementById('modalSaveBtn').style.display=''; openModal();
+  document.getElementById('modalSaveBtn').onclick=async()=>{
+    const on=document.getElementById('sc_on').checked, code=document.getElementById('sc_code').value.trim();
+    const {error}=await sb.rpc('dieshop_set_signup',{p_enabled:on,p_code:code});
+    if(error){showToast(error.message,true);return;}
+    closeModal(); showToast(on?'Sign-up chalu ho gaya.':'Sign-up band ho gaya.');
+  };
 }
 function openWorkerForm(){
   document.getElementById('modalTitle').textContent='Add Worker';
@@ -3467,14 +3528,14 @@ async function logout(){
 /* ===================== AUTH + INIT ===================== */
 function showLogin(msg){
   document.body.classList.remove('authed');
-  const e=document.getElementById('loginErr'); e.textContent=msg||''; e.hidden=!msg;
+  const e=document.getElementById('loginErr'); e.textContent=msg||''; e.hidden=!msg; e.style.background=''; e.style.color='';
   const b=document.getElementById('lg_btn'); b.disabled=false; b.textContent='Log in';
 }
 async function enter(user){
   const {data,error}=await sb.from('dieshop_profiles').select('*').eq('user_id',user.id).maybeSingle();
   if(error||!data||!data.active){
     try{ await sb.auth.signOut(); }catch(e){}
-    showLogin(error?'Server se connect nahi ho paya. Dobara try karein.':'Is account ko die shop ka access nahi hai.');
+    showLogin(error?'Server se connect nahi ho paya. Dobara try karein.':(data&&data.status==='pending'?'Aapki request owner ke paas hai. Approve hone ke baad login kar paoge.':'Is account ko die shop ka access nahi hai.'));
     return;
   }
   ME=Object.assign({},data,{email:user.email});
@@ -3488,6 +3549,31 @@ async function enter(user){
   loadTeam();
   startData();
 }
+function showSignup(on){
+  document.getElementById('loginForm').style.display=on?'none':''; document.getElementById('signupForm').style.display=on?'':'none';
+  document.getElementById('loginForm').hidden=on; document.getElementById('signupForm').hidden=!on;
+  document.getElementById('suLinkBox').hidden=on||!SIGNUP_OPEN; document.getElementById('lgHint').hidden=on;
+  const e=document.getElementById('suErr'); e.hidden=true;
+}
+let SIGNUP_OPEN=false;
+(async()=>{try{const {data}=await sb.rpc('dieshop_signup_open'); SIGNUP_OPEN=data===true; document.getElementById('suLinkBox').hidden=!SIGNUP_OPEN;}catch(e){}})();
+document.getElementById('signupForm').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  const err=m=>{const e=document.getElementById('suErr'); e.textContent=m; e.hidden=!m;};
+  const name=document.getElementById('su_name').value.trim(), user=document.getElementById('su_user').value.trim().toLowerCase();
+  const p1=document.getElementById('su_pass').value, p2=document.getElementById('su_pass2').value, code=document.getElementById('su_code').value.trim();
+  if(!/^[a-z0-9._-]{2,30}$/.test(user)) return err('Username me sirf a-z, 0-9, . _ - (2 se 30 akshar).');
+  if(p1.length<8) return err('Password kam se kam 8 akshar ka ho.');
+  if(p1!==p2) return err('Dono password same nahi hain.');
+  const b=document.getElementById('su_btn'); b.disabled=true; b.textContent='Bhej rahe hain…'; err('');
+  const {data,error}=await sb.rpc('dieshop_signup',{p_username:user,p_display:name,p_password:p1,p_code:code});
+  b.disabled=false; b.textContent='Request bhejo';
+  if(error) return err(error.message||'Request nahi gayi. Dobara try karein.');
+  if(data==='badcode') return err('Shop code galat hai.');
+  document.getElementById('signupForm').reset(); showSignup(false);
+  showLogin('Request bhej di gayi hai. Owner approve karega to isi username-password se login kar paoge.');
+  const e=document.getElementById('loginErr'); e.style.background='var(--green-bg,#e8f6ee)'; e.style.color='var(--green,#1b7a46)';
+});
 document.getElementById('loginForm').addEventListener('submit',async ev=>{
   ev.preventDefault();
   const u=document.getElementById('lg_user').value.trim();
