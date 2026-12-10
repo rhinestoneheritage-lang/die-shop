@@ -491,6 +491,18 @@ main{padding-top:22px;}
     .invdoc .iact .btn{flex:1 1 calc(50% - 8px);}
     .modal.wide{max-width:100%;}
   }
+
+  .cb{position:relative;}
+  .cb input.cb-in{width:100%;}
+  .cb-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:80;max-height:min(300px,45vh);overflow-y:auto;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-md);padding:4px;}
+  .cb-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;cursor:pointer;}
+  .cb-item.on,.cb-item:hover{background:var(--accent-bg);}
+  .cb-item .n{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .cb-item .s{font-size:12px;color:var(--ink-soft);}
+  .cb-item .bal{font-size:12px;font-weight:700;white-space:nowrap;flex-shrink:0;}
+  .cb-item .bal.due{color:#e5484d;} .cb-item .bal.adv{color:#2e9e6b;}
+  .cb-head{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-soft);font-weight:700;padding:8px 12px 4px;}
+  .cb-new{border-top:1px solid var(--border);margin-top:4px;color:var(--accent-dark);font-weight:700;}
 </style>
 <style>.app-foot{max-width:1180px;margin:-70px auto 0;padding:0 16px 120px;text-align:center;font-size:11.5px;color:var(--ink-faint);font-weight:600;}body:not(.authed) .app-foot{display:none;}@media(min-width:761px){.app-foot{margin-top:-60px;padding-bottom:40px;}}</style>
 </head>
@@ -1394,16 +1406,17 @@ async function deleteCustomer(id){
   if(ok){showToast('Party deleted.');renderAll();}
 }
 /* Quick-add from inside any form that has a party picker. */
+let QP_PREFILL='';
 async function quickParty(ev){
   ev.preventDefault();
   const sel=document.getElementById('f_customerId'); if(!sel) return;
-  const name=(prompt('Party / customer name?')||'').trim(); if(!name) return;
+  const name=(prompt('Party / customer name?',QP_PREFILL||'')||'').trim(); QP_PREFILL=''; if(!name) return;
   const walk=confirm('Is this a walk-in customer?\nOK = Walk-in, Cancel = Regular party');
   const obj={id:crypto.randomUUID(),name,category:walk?'walkin':'regular',contact:'',phone:'',email:'',address:'',gstin:'',openingBalance:0,discountType:'percent',discountValue:0,notes:''};
   CUSTOMERS.push(obj);
   const ok=await setList('dieshop:customers',CUSTOMERS);
   if(!ok){CUSTOMERS=CUSTOMERS.filter(c=>c.id!==obj.id);return;}
-  const o=document.createElement('option'); o.value=obj.id; o.textContent=name; sel.appendChild(o); sel.value=obj.id;
+  const o=document.createElement('option'); o.value=obj.id; o.textContent=name; sel.appendChild(o); sel.value=obj.id; if(sel._cbSync) sel._cbSync();
   if(typeof invPartyChanged==='function'&&document.getElementById('invJobs')) invPartyChanged();
   showToast('Party added.');
 }
@@ -3900,7 +3913,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-10-b';
+const BUILD='2026-12-10-c';
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}); if(!r.ok) return;
@@ -3915,6 +3928,60 @@ async function checkUpdate(){
 }
 setTimeout(checkUpdate,4000); setInterval(checkUpdate,5*60*1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden) checkUpdate();});
+
+/* ===================== SEARCHABLE PARTY PICKER ===================== */
+function cbRecent(){try{return JSON.parse(localStorage.getItem('recent_parties')||'[]');}catch(e){return [];}}
+function cbPush(id){try{const r=[id,...cbRecent().filter(x=>x!==id)].slice(0,6);localStorage.setItem('recent_parties',JSON.stringify(r));}catch(e){}}
+function enhanceSelect(sel){
+  if(sel._cb||sel.disabled||sel.options.length<6) return; sel._cb=1;
+  const wrap=document.createElement('div'); wrap.className='cb';
+  const inp=document.createElement('input'); inp.type='text'; inp.className='cb-in'; inp.autocomplete='off'; inp.setAttribute('autocapitalize','off'); inp.placeholder='Search party by name, phone or GSTIN…';
+  const list=document.createElement('div'); list.className='cb-list'; list.hidden=true;
+  sel.style.display='none'; sel.parentNode.insertBefore(wrap,sel); wrap.append(inp,list,sel);
+  const money=canFinance();
+  let items=[],act=0;
+  const optName=v=>{const o=[...sel.options].find(x=>x.value===v);return o?o.textContent:'';};
+  const sync=()=>{inp.value=optName(sel.value);};
+  sel._cbSync=sync;
+  const d=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value');
+  Object.defineProperty(sel,'value',{get(){return d.get.call(this);},set(v){d.set.call(this,v);sync();}});
+  const info=id=>{const c=CUSTOMERS.find(x=>x.id===id); if(!c) return {s:'',b:0};let b=0;if(money){try{b=partyBalance(c);}catch(e){}}return {s:[c.partyNo||'',c.phone||'',c.city||''].filter(Boolean).join(' · '),b,hay:(c.name+' '+(c.phone||'')+' '+(c.partyNo||'')+' '+(c.gstin||'')+' '+(c.city||'')).toLowerCase()};};
+  const opts=()=>[...sel.options].filter(o=>o.value);
+  function build(){
+    const q=inp.value.trim().toLowerCase(), isQ=inp.dataset.q==='1'&&q;
+    let all=opts().map(o=>({id:o.value,name:o.textContent,...info(o.value)}));
+    let head='';
+    if(isQ){const t=q.split(/\s+/);all=all.filter(x=>t.every(w=>(x.hay||x.name.toLowerCase()).includes(w)));
+      all.sort((a,b)=>(a.name.toLowerCase().startsWith(t[0])?0:1)-(b.name.toLowerCase().startsWith(t[0])?0:1));}
+    else{const rc=cbRecent(),r=rc.map(id=>all.find(x=>x.id===id)).filter(Boolean);if(r.length){head='Recent';all=[...r,...all.filter(x=>!rc.includes(x.id))];}}
+    items=all.slice(0,60); act=0;
+    let h=head?`<div class="cb-head">${head}</div>`:'';
+    h+=items.map((x,i)=>`<div class="cb-item ${i===act?'on':''}" data-i="${i}"><div style="min-width:0"><div class="n">${esc(x.name)}</div>${x.s?`<div class="s">${esc(x.s)}</div>`:''}</div>${money&&x.b?`<span class="bal ${x.b>0?'due':'adv'}">${x.b>0?'Due':'Adv'} ${fmtMoney(Math.abs(x.b))}</span>`:''}</div>`).join('');
+    if(all.length>60) h+=`<div class="cb-head">${all.length-60} more — keep typing to narrow</div>`;
+    if(!items.length) h+=`<div class="cb-head">No party found</div>`;
+    h+=`<div class="cb-item cb-new" data-new="1">+ Add new party${isQ?' “'+esc(inp.value.trim())+'”':''}</div>`;
+    list.innerHTML=h; list.hidden=false;
+  }
+  function pick(i){const x=items[i]; if(!x) return; sel.value=x.id; cbPush(x.id); list.hidden=true; sel.dispatchEvent(new Event('change',{bubbles:true})); inp.blur();}
+  function mark(){[...list.querySelectorAll('.cb-item[data-i]')].forEach((e,i)=>{e.classList.toggle('on',i===act);if(i===act)e.scrollIntoView({block:'nearest'});});}
+  inp.addEventListener('focus',()=>{inp.dataset.q='0';inp.select();build();setTimeout(()=>wrap.scrollIntoView({block:'nearest',behavior:'smooth'}),50);});
+  inp.addEventListener('input',()=>{inp.dataset.q='1';build();});
+  inp.addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'){e.preventDefault();act=Math.min(items.length-1,act+1);mark();}
+    else if(e.key==='ArrowUp'){e.preventDefault();act=Math.max(0,act-1);mark();}
+    else if(e.key==='Enter'){e.preventDefault();if(items.length) pick(act); else list.querySelector('[data-new]')?.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));}
+    else if(e.key==='Escape'){list.hidden=true;sync();inp.blur();}
+  });
+  list.addEventListener('mousedown',e=>{
+    e.preventDefault(); const it=e.target.closest('.cb-item'); if(!it) return;
+    if(it.dataset.new){QP_PREFILL=inp.dataset.q==='1'?inp.value.trim():'';list.hidden=true;quickParty({preventDefault(){}});inp.blur();}
+    else pick(+it.dataset.i);
+  });
+  inp.addEventListener('blur',()=>{setTimeout(()=>{list.hidden=true;sync();},120);});
+  sync();
+}
+function enhanceAll(){document.querySelectorAll('#modalBody select[id="f_customerId"]').forEach(enhanceSelect);}
+new MutationObserver(enhanceAll).observe(document.getElementById('modalBody'),{childList:true,subtree:true});
 
 async function enter(user){
   const {data,error}=await sb.from('dieshop_profiles').select('*').eq('user_id',user.id).maybeSingle();
