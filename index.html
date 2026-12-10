@@ -503,6 +503,20 @@ main{padding-top:22px;}
   .cb-item .bal.due{color:#e5484d;} .cb-item .bal.adv{color:#2e9e6b;}
   .cb-head{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-soft);font-weight:700;padding:8px 12px 4px;}
   .cb-new{border-top:1px solid var(--border);margin-top:4px;color:var(--accent-dark);font-weight:700;}
+
+  .dierow{display:flex;gap:10px;align-items:flex-start;}
+  .dierow .thumb{width:72px;height:72px;flex:none;}
+  .dieph{display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--text-muted,#888);}
+  .dieparties{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;margin:0 0 12px;color:var(--text-muted,#888);}
+  .dieparties b{color:inherit;font-weight:600;}
+  .dlrow{display:flex;gap:10px;padding:10px;border:1px solid var(--border);border-radius:12px;margin-bottom:8px;background:var(--surface-alt);}
+  .dlth{width:84px;height:84px;flex:none;border-radius:8px;overflow:hidden;background:var(--surface);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--text-muted,#888);}
+  .dlth img{width:100%;height:100%;object-fit:cover;}
+  .dlf{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;}
+  .dltop{display:flex;justify-content:space-between;align-items:center;}
+  .dlsub{display:flex;gap:6px;}
+  .dlsub input{width:76px;flex:none;}
+  .dlsub select{flex:1;min-width:0;}
 </style>
 <style>.app-foot{max-width:1180px;margin:-70px auto 0;padding:0 16px 120px;text-align:center;font-size:11.5px;color:var(--ink-faint);font-weight:600;}body:not(.authed) .app-foot{display:none;}@media(min-width:761px){.app-foot{margin-top:-60px;padding-bottom:40px;}}</style>
 </head>
@@ -970,9 +984,10 @@ function renderDashboard(){
   const el=document.getElementById('sec-dashboard');
   if(!READY){el.innerHTML=loadingBlock();return;}
   const today=todayISO();
-  const totalDies=DIES.length;
-  const available=DIES.filter(d=>d.status==='Available').length;
-  const inMaint=DIES.filter(d=>d.status==='Maintenance').length;
+  const dq=d=>Number(d.qty)||1;
+  const totalDies=DIES.filter(d=>d.date===today).reduce((x,d)=>x+dq(d),0);
+  const available=DIES.filter(d=>(d.date||'').slice(0,7)===today.slice(0,7)).reduce((x,d)=>x+dq(d),0);
+  const inMaint=DIES.reduce((x,d)=>x+dq(d),0);
   const activeOrders=JOBS.filter(j=>!['Delivered','Closed'].includes(j.status)).length;
   const totalCustomers=PICK().length;
   const billedToday=INVOICES.filter(i=>i.status==='issued'&&i.date===todayISO()).reduce((s,i)=>s+i.total,0);
@@ -1048,9 +1063,9 @@ function renderDashboard(){
     ${isManager()?monthCardHtml():''}
     <div class="group-label">Overall</div>
     <div class="plate-grid">
-      <div class="stat-plate"><div class="num">${totalDies}</div><div class="lbl">Total Dies</div></div>
-      <div class="stat-plate"><div class="num">${available}</div><div class="lbl">Available</div></div>
-      <div class="stat-plate"><div class="num">${inMaint}</div><div class="lbl">In Maintenance</div></div>
+      <div class="stat-plate"><div class="num">${totalDies}</div><div class="lbl">Dies Made Today</div></div>
+      <div class="stat-plate"><div class="num">${available}</div><div class="lbl">Dies This Month</div></div>
+      <div class="stat-plate"><div class="num">${inMaint}</div><div class="lbl">Dies Total</div></div>
       <div class="stat-plate"><div class="num">${activeOrders}</div><div class="lbl">Open Jobs</div></div>
       <div class="stat-plate"><div class="num">${totalCustomers}</div><div class="lbl">Parties</div></div>
       <div class="stat-plate fin accent"><div class="num">${fmtMoney(outstanding)}</div><div class="lbl">Party Outstanding</div></div>
@@ -1068,7 +1083,7 @@ function renderDashboard(){
 
     <div class="dash-grid">
       <div style="display:flex;flex-direction:column;gap:14px;">
-        <div class="card"><h3>Dies by Status</h3>${statusBars(DIES,DIE_STATUSES,'status')}</div>
+        <div class="card"><h3>Dies Made Today</h3>${PROD_TYPES.map(t=>{const c=DIES.filter(d=>d.date===today&&d.prodType===t.v).reduce((x,d)=>x+dq(d),0);const pct=totalDies?Math.round(c/totalDies*100):0;return `<div class="bar-row"><div class="blabel">${esc(t.v)}</div><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:var(--${t.c==='amber'?'amber':t.c==='green'?'green':'steel'})"></div></div><div class="bar-count">${c}</div></div>`;}).join('')}</div>
         <div class="card"><h3>Jobs by Status</h3>${statusBars(JOBS,JOB_STATUSES,'status')}</div>
       </div>
       <div style="display:flex;flex-direction:column;gap:14px;">
@@ -1079,109 +1094,211 @@ function renderDashboard(){
   `;
 }
 
-/* ===================== DIES ===================== */
-let dieSearch='', dieFilter='';
+/* ===================== DIES — DAILY PRODUCTION LOG ===================== */
+const PROD_TYPES=[{v:'Laser Die',c:'amber'},{v:'CNC Die',c:'green'},{v:'Laser Cutting Fabric',c:'steel'}];
+const prodPlate=v=>{const m=PROD_TYPES.find(x=>x.v===v);return m?`<span class="plate ${m.c}">${esc(m.v)}</span>`:'';};
+let dieSearch='', dieType='', dieFrom=todayISO(), dieTo=todayISO();
+function nextDieNo(add){
+  let max=0; DIES.forEach(d=>{const m=/^D-(\d+)$/.exec(d.dieNo||''); if(m) max=Math.max(max,parseInt(m[1],10));});
+  return 'D-'+String(max+1+(add||0)).padStart(4,'0');
+}
+function dieBar(){
+  const cur=dieFrom+'|'+dieTo, L=[['today','Today'],['yesterday','Yesterday'],['week','This week'],['month','This month'],['lastmonth','Last month'],['all','All time']];
+  let hit=false;
+  return `<div class="presets">${L.map(([k,l])=>{const on=!hit&&cur===presetRange(k).join('|'); if(on) hit=true; return `<button class="chip-btn ${on?'on':''}" onclick="[dieFrom,dieTo]=presetRange('${k}');renderDies()">${l}</button>`;}).join('')}</div>`;
+}
+function dieJobNo(d){const j=d.orderId?JOBS.find(x=>x.id===d.orderId):null;return j?j.jobNo:'';}
+function dieFiltered(){
+  const q=dieSearch.trim().toLowerCase();
+  return DIES.filter(d=>(!dieFrom||(d.date||'')>=dieFrom)&&(!dieTo||(d.date||'')<=dieTo)&&(!dieType||d.prodType===dieType)
+    &&(!q||((d.dieNo||'')+' '+(d.name||'')+' '+partyName(d.customerId)+' '+dieJobNo(d)).toLowerCase().includes(q)))
+    .sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||'')||(b.dieNo||'').localeCompare(a.dieNo||''));
+}
+function dieSummary(list){
+  const qty=d=>Number(d.qty)||1, total=list.reduce((s,d)=>s+qty(d),0);
+  const byParty={}; list.forEach(d=>{const n=d.customerId?partyName(d.customerId):'—'; byParty[n]=(byParty[n]||0)+qty(d);});
+  const parties=Object.entries(byParty).sort((a,b)=>b[1]-a[1]);
+  return `<div class="plate-grid" style="margin-bottom:10px;">
+    <div class="stat-plate accent"><div class="num">${total}</div><div class="lbl">Total dies</div></div>
+    ${PROD_TYPES.map(t=>`<div class="stat-plate"><div class="num">${list.filter(d=>d.prodType===t.v).reduce((s,d)=>s+qty(d),0)}</div><div class="lbl">${esc(t.v)}</div></div>`).join('')}
+    <div class="stat-plate"><div class="num">${parties.filter(p=>p[0]!=='—').length}</div><div class="lbl">Parties</div></div>
+  </div>${parties.length?`<div class="dieparties">${parties.map(([n,c])=>`<span><b>${esc(n)}</b> ${c}</span>`).join('')}</div>`:''}`;
+}
 function renderDies(){
   const el=document.getElementById('sec-dies');
   if(!READY){el.innerHTML=loadingBlock();return;}
-  let list=DIES.filter(d=>
-    (!dieFilter||d.status===dieFilter) &&
-    (!dieSearch || (d.dieNo+' '+d.name+' '+(d.location||'')).toLowerCase().includes(dieSearch.toLowerCase()))
-  ).sort((a,b)=>(a.dieNo||'').localeCompare(b.dieNo||''));
-
+  const list=dieFiltered();
+  const range=dieFrom===dieTo?(dieFrom?fmtDateShort(dieFrom):'all time'):(dieFrom||'start')+' → '+(dieTo||'now');
   el.innerHTML=`
     <div class="section-head">
-      <div><div class="section-title">Dies</div><div class="section-sub">${DIES.length} die${DIES.length===1?'':'s'} in your shop</div></div>
-      <button class="btn btn-primary" onclick="openDieForm()">${ICON.plus} Add Die</button>
+      <div><div class="section-title">Dies — Daily Production</div><div class="section-sub">${list.length} entr${list.length===1?'y':'ies'} · ${range}</div></div>
+      <button class="btn btn-primary" onclick="openDieLog()">${ICON.plus} Log Dies</button>
     </div>
     <div class="toolbar">
-      <input class="search-input" id="dieSearchInput" placeholder="Search by die no, name, location..." value="${esc(dieSearch)}" oninput="dieSearch=this.value;rr(renderDies)">
-      <select class="filter-select" onchange="dieFilter=this.value;renderDies()">
-        <option value="">All statuses</option>
-        ${DIE_STATUSES.map(s=>`<option value="${s.v}" ${dieFilter===s.v?'selected':''}>${s.v}</option>`).join('')}
-      </select>
+      ${dieBar()}
+      <input class="date-filter" type="date" value="${dieFrom}" onchange="dieFrom=this.value;renderDies()" aria-label="From date">
+      <input class="date-filter" type="date" value="${dieTo}" onchange="dieTo=this.value;renderDies()" aria-label="To date">
+      <select class="filter-select" onchange="dieType=this.value;renderDies()"><option value="">All types</option>${PROD_TYPES.map(t=>`<option ${dieType===t.v?'selected':''}>${t.v}</option>`).join('')}</select>
+      <input class="search-input" id="dieSearchInput" placeholder="Search die name, no, party, job…" value="${esc(dieSearch)}" oninput="dieSearch=this.value;rr(renderDies)">
     </div>
-    <div class="data-list" id="diesList"></div>
-  `;
-  const listEl=document.getElementById('diesList');
-  if(!list.length){
-    listEl.innerHTML=`<div class="empty-state">${ICON.box}<div class="et">${DIES.length?'No matching dies':'No dies yet'}</div><div class="es">${DIES.length?'Try a different search or filter.':'Add your first die to start tracking your tooling.'}</div>${!DIES.length?`<button class="btn btn-primary" onclick="openDieForm()">${ICON.plus} Add Die</button>`:''}</div>`;
-    return;
-  }
-  listEl.innerHTML=list.map(d=>`
-    <div class="row-card">
-      <div class="row-top">
-        <div>
+    ${dieSummary(list)}
+    <div class="data-list" id="diesList"></div>`;
+  const le=document.getElementById('diesList');
+  if(!list.length){le.innerHTML=`<div class="empty-state">${ICON.box}<div class="et">No dies logged${dieFrom===dieTo&&dieFrom?' for this day':''}</div><div class="es">Upload photos of the dies made today — the name is read automatically and each die gets a number.</div><button class="btn btn-primary" onclick="openDieLog()">${ICON.plus} Log Dies</button></div>`;return;}
+  le.innerHTML=list.map(d=>{const jn=dieJobNo(d);return `
+    <div class="row-card dierow">
+      ${d.photo?`<img class="thumb" data-path="${esc(d.photo)}" alt="die" onclick="openImgViewer('${esc(d.photo)}')">`:`<div class="thumb dieph">No photo</div>`}
+      <div style="flex:1;min-width:0;">
+        <div class="row-top"><div style="min-width:0;">
           <div class="row-title">${esc(d.dieNo)} — ${esc(d.name)}</div>
-          <div class="row-sub">${esc(d.type||'—')}${d.size?' · '+esc(d.size):''}</div>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;">
-          ${plateFor(d.status,DIE_STATUSES)}
+          <div class="row-sub">${d.customerId?esc(partyName(d.customerId)):'No party'}${jn?' · '+esc(jn):''}</div></div>
           <div class="row-actions">
-            <button class="icon-btn" aria-label="Edit die" onclick="openDieForm('${d.id}')">${ICON.edit}</button>
-            <button class="icon-btn" aria-label="Delete die" onclick="deleteDie('${d.id}')">${ICON.trash}</button>
-          </div>
-        </div>
-      </div>
-      <div class="row-meta">
-        ${d.material?`<span><b>Material:</b> ${esc(d.material)}</span>`:''}
-        ${d.location?`<span><b>Location:</b> ${esc(d.location)}</span>`:''}
-        ${d.lastServiced?`<span><b>Last serviced:</b> ${fmtDate(d.lastServiced)}</span>`:''}
-      </div>
-      ${d.notes?`<div class="row-meta" style="margin-top:4px;">${esc(d.notes)}</div>`:''}
-    </div>
-  `).join('');
+            <button class="icon-btn" aria-label="Edit" onclick="openDieEdit('${d.id}')">${ICON.edit}</button>
+            <button class="icon-btn" aria-label="Delete" onclick="deleteDie('${d.id}')">${ICON.trash}</button>
+          </div></div>
+        <div class="row-meta">${prodPlate(d.prodType)}<span class="plate gray">${Number(d.qty)||1} pc</span><span>${fmtDate(d.date)}</span></div>
+      </div></div>`;}).join('');
+  hydrateImages();
 }
-
-function openDieForm(id){
-  const editing=id?DIES.find(d=>d.id===id):null;
-  document.getElementById('modalTitle').textContent=editing?'Edit Die':'Add Die';
+/* ---- Log form (multi-photo) ---- */
+let DL=null;
+function dlTypeOpts(sel){return PROD_TYPES.map(t=>`<option ${sel===t.v?'selected':''}>${t.v}</option>`).join('');}
+function dlParty(){
+  const pid=(document.getElementById('f_customerId')||{}).value, js=document.getElementById('dl_job'); if(!js) return;
+  const cur=js.dataset.sel||js.value;
+  const jobs=JOBS.filter(j=>j.customerId===pid&&(!['Delivered','Closed'].includes(j.status)||j.id===cur));
+  js.innerHTML=`<option value="">No job</option>`+jobs.map(j=>`<option value="${j.id}" ${j.id===cur?'selected':''}>${esc(j.jobNo)}${j.date?' · '+fmtDateShort(j.date):''}</option>`).join('');
+  js.dataset.sel='';
+}
+function openDieLog(){
+  DL={rows:[],type:'Laser Die'};
+  document.getElementById('modalTitle').textContent='Log Dies Made';
   document.getElementById('modalBody').innerHTML=`
     <div class="field-row">
-      <div class="field"><label for="f_dieNo">Die No *</label><input id="f_dieNo" value="${esc(editing?.dieNo)}" placeholder="e.g. D-1042"></div>
-      <div class="field"><label for="f_status">Status</label><select id="f_status">${DIE_STATUSES.map(s=>`<option value="${s.v}" ${editing&&editing.status===s.v?'selected':''}>${s.v}</option>`).join('')}</select></div>
+      <div class="field"><label for="dl_date">Date</label><input id="dl_date" type="date" value="${todayISO()}"></div>
+      <div class="field"><label for="dl_type">Made on</label><select id="dl_type" onchange="DL.type=this.value">${dlTypeOpts(DL.type)}</select></div>
     </div>
-    <div class="field"><label for="f_name">Name *</label><input id="f_name" value="${esc(editing?.name)}" placeholder="e.g. Bracket Punch Die"></div>
-    <div class="field-row">
-      <div class="field"><label for="f_type">Type</label><select id="f_type">${DIE_TYPES.map(t=>`<option value="${t}" ${editing&&editing.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
-      <div class="field"><label for="f_size">Size</label><input id="f_size" value="${esc(editing?.size)}" placeholder="e.g. 200x150mm"></div>
-    </div>
-    <div class="field-row">
-      <div class="field"><label for="f_material">Material</label><input id="f_material" value="${esc(editing?.material)}" placeholder="e.g. HCHCr Steel"></div>
-      <div class="field"><label for="f_location">Rack / Location</label><input id="f_location" value="${esc(editing?.location)}" placeholder="e.g. Rack B-3"></div>
-    </div>
-    <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes">${esc(editing?.notes)}</textarea></div>
-  `;
-  document.getElementById('modalSaveBtn').onclick=()=>saveDie(id);
-  openModal();
+    <div class="field"><label for="f_customerId">Party * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ New party</a></label>
+      <select id="f_customerId" onchange="dlParty()"><option value="">— Select party —</option>${PICK().map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label for="dl_job">Job (optional)</label><select id="dl_job"><option value="">No job</option></select></div>
+    <div class="field"><label>Die photos</label>
+      <div class="team-actions"><span class="btn btn-ghost btn-sm filebtn">Camera<input type="file" accept="image/*" capture="environment" onchange="dlAdd(this)"></span><span class="btn btn-ghost btn-sm filebtn">Gallery (select many)<input type="file" accept="image/*" multiple onchange="dlAdd(this)"></span><button type="button" class="btn btn-ghost btn-sm" onclick="dlAddBlank()">+ No photo</button></div>
+      <div class="hint" id="dlStat" style="margin-top:6px;">The name is read from each photo automatically — check it and fix if needed.</div></div>
+    <div id="dlRows"></div>`;
+  document.getElementById('modalSaveBtn').onclick=dlSave;
+  openModal(true); dlRender();
 }
-async function saveDie(id){
-  const dieNo=document.getElementById('f_dieNo').value.trim();
-  const name=document.getElementById('f_name').value.trim();
-  if(!dieNo||!name){showToast('Die No and Name are required.',true);return;}
-  const old=id?DIES.find(d=>d.id===id):null;
-  const obj={
-    id:id||uid('die'),
-    dieNo, name,
-    type:document.getElementById('f_type').value,
-    status:document.getElementById('f_status').value,
-    size:document.getElementById('f_size').value.trim(),
-    material:document.getElementById('f_material').value.trim(),
-    location:document.getElementById('f_location').value.trim(),
-    notes:document.getElementById('f_notes').value.trim(),
-    lastServiced:old?(old.lastServiced||''):'',
-    createdAt:old?(old.createdAt||todayISO()):todayISO(),
-  };
-  const idx=DIES.findIndex(d=>d.id===id);
-  if(idx>-1) DIES[idx]=obj; else DIES.push(obj);
+function dlRender(){
+  const box=document.getElementById('dlRows'); if(!box||!DL) return;
+  box.innerHTML=DL.rows.length?DL.rows.map((r,i)=>`
+    <div class="dlrow">
+      <div class="dlth">${r.preview?`<img src="${r.preview}" alt="">`:'<span>No photo</span>'}</div>
+      <div class="dlf">
+        <div class="dltop"><b>${nextDieNo(i)}</b><button type="button" class="icon-btn" aria-label="Remove" onclick="dlDel('${r.k}')">${ICON.trash}</button></div>
+        <input id="dn_${r.k}" value="${esc(r.name)}" placeholder="${r.auto==='ocr'&&!r.done?'Reading name…':'Die name'}" oninput="dlEdit('${r.k}','name',this.value)">
+        <div class="dlsub"><input type="number" min="1" inputmode="numeric" value="${r.qty}" oninput="dlEdit('${r.k}','qty',this.value)" aria-label="Quantity"><select onchange="dlEdit('${r.k}','type',this.value)">${dlTypeOpts(r.type)}</select></div>
+      </div></div>`).join(''):`<div class="empty-mini">No dies added yet — tap Camera or Gallery.</div>`;
+  const t=document.getElementById('dlStat');
+  if(t&&DL.rows.length&&!DL.busy) t.textContent=DL.rows.reduce((s,r)=>s+(Number(r.qty)||1),0)+' die(s) ready to log.';
+}
+function dlEdit(k,f,v){const r=DL.rows.find(x=>x.k===k); if(!r) return; r[f]=f==='qty'?Math.max(1,parseInt(v,10)||1):v; if(f==='name') r.edited=true;}
+function dlDel(k){const r=DL.rows.find(x=>x.k===k); if(r&&r.preview) URL.revokeObjectURL(r.preview); DL.rows=DL.rows.filter(x=>x.k!==k); dlRender();}
+function dlAddBlank(){DL.rows.push({k:uid('r'),blob:null,preview:'',name:'',qty:1,type:DL.type,auto:'',done:true}); dlRender();}
+async function dlAdd(input){
+  const files=[...input.files]; input.value=''; if(!files.length||!DL) return;
+  const cur=DL, added=[];
+  for(const f of files){
+    const blob=await compressImage(f);
+    if(!blob){showToast('One image format is not supported (use JPG/PNG/WebP).',true);continue;}
+    const fn=nameFromFile(f.name);
+    const r={k:uid('r'),blob,preview:URL.createObjectURL(blob),name:fn||'',qty:1,type:cur.type,auto:fn?'file':'ocr',done:!!fn};
+    cur.rows.push(r); added.push(r);
+  }
+  if(DL!==cur) return; dlRender();
+  const todo=added.filter(r=>r.auto==='ocr'), st=document.getElementById('dlStat'); let k=0;
+  cur.busy=true;
+  for(const r of todo){
+    k++; if(DL===cur&&st) st.textContent='Photo '+k+'/'+todo.length+' — reading name…';
+    const nm=await ocrName(r.blob); if(DL!==cur) return;
+    r.done=true; if(nm&&!r.edited){r.name=nm; const e=document.getElementById('dn_'+r.k); if(e) e.value=nm;}
+    const e2=document.getElementById('dn_'+r.k); if(e2) e2.placeholder='Die name';
+  }
+  cur.busy=false; dlRender();
+}
+async function dlSave(){
+  if(!DL) return;
+  const date=document.getElementById('dl_date').value||todayISO(), customerId=document.getElementById('f_customerId').value, orderId=document.getElementById('dl_job').value||'';
+  if(!customerId){showToast('Select a party first (or add a new one).',true);return;}
+  if(!DL.rows.length){showToast('Add at least one die photo.',true);return;}
+  const btn=document.getElementById('modalSaveBtn'); btn.disabled=true; const lab=btn.textContent;
+  const made=[]; let n=0;
+  try{
+    for(let i=0;i<DL.rows.length;i++){
+      const r=DL.rows[i]; btn.textContent='Saving '+(i+1)+'/'+DL.rows.length+'…'; let photo='';
+      if(r.blob){
+        const ext=r.blob.type==='image/png'?'png':r.blob.type==='image/webp'?'webp':'jpg';
+        photo='dies/'+date+'/'+crypto.randomUUID()+'.'+ext;
+        const {error}=await sb.storage.from(BUCKET).upload(photo,r.blob,{contentType:r.blob.type||'image/jpeg'});
+        if(error) throw error;
+      }
+      made.push({id:uid('die'),dieNo:nextDieNo(n++),name:(r.name||'').trim()||('Die '+(i+1)),date,prodType:r.type,type:r.type,customerId,orderId,qty:Math.max(1,Number(r.qty)||1),photo,status:'Available',createdAt:new Date().toISOString()});
+    }
+  }catch(e){btn.disabled=false;btn.textContent=lab;showToast('Photo upload failed. Check your internet and try again.',true);return;}
+  DL.rows.forEach(r=>{if(r.preview) URL.revokeObjectURL(r.preview);});
+  DIES.push(...made);
   const ok=await setList('dieshop:dies',DIES);
-  if(ok){closeModal();showToast(id?'Die updated.':'Die added.');renderAll();}
+  btn.disabled=false; btn.textContent=lab;
+  if(!ok){DIES=DIES.filter(d=>!made.includes(d));return;}
+  DL=null; dieFrom=dieTo=date; closeModal(); showToast(made.length+' die'+(made.length===1?'':'s')+' logged.'); renderAll();
+}
+/* ---- Edit one entry ---- */
+let DLE=null;
+function openDieEdit(id){
+  const d=DIES.find(x=>x.id===id); if(!d) return;
+  DLE={id,blob:null,preview:''};
+  document.getElementById('modalTitle').textContent='Edit '+d.dieNo;
+  document.getElementById('modalBody').innerHTML=`
+    <div class="field-row">
+      <div class="field"><label for="de_date">Date</label><input id="de_date" type="date" value="${esc(d.date||todayISO())}"></div>
+      <div class="field"><label for="de_qty">Qty</label><input id="de_qty" type="number" min="1" value="${Number(d.qty)||1}"></div>
+    </div>
+    <div class="field"><label for="de_name">Die name</label><input id="de_name" value="${esc(d.name)}"></div>
+    <div class="field"><label for="de_type">Made on</label><select id="de_type">${dlTypeOpts(d.prodType)}</select></div>
+    <div class="field"><label for="f_customerId">Party</label><select id="f_customerId" onchange="dlParty()"><option value="">— Select party —</option>${PICK().map(c=>`<option value="${c.id}" ${d.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label for="dl_job">Job</label><select id="dl_job" data-sel="${esc(d.orderId||'')}"><option value="">No job</option></select></div>
+    <div class="field"><label>Photo</label><div class="team-actions"><span class="btn btn-ghost btn-sm filebtn">Replace photo<input type="file" accept="image/*" onchange="dePhoto(this)"></span></div>
+      <div id="dePh" style="margin-top:6px;">${d.photo?`<img class="thumb" data-path="${esc(d.photo)}" alt="">`:''}</div></div>`;
+  document.getElementById('modalSaveBtn').onclick=()=>dieEditSave(id);
+  openModal(); dlParty(); hydrateImages();
+}
+async function dePhoto(input){
+  const f=input.files[0]; input.value=''; if(!f||!DLE) return;
+  const blob=await compressImage(f); if(!blob){showToast('This image format is not supported (use JPG/PNG/WebP).',true);return;}
+  if(DLE.preview) URL.revokeObjectURL(DLE.preview);
+  DLE.blob=blob; DLE.preview=URL.createObjectURL(blob); document.getElementById('dePh').innerHTML=`<img class="thumb" src="${DLE.preview}" alt="">`;
+}
+async function dieEditSave(id){
+  const d=DIES.find(x=>x.id===id); if(!d) return;
+  const name=document.getElementById('de_name').value.trim(); if(!name){showToast('Die name is required.',true);return;}
+  const btn=document.getElementById('modalSaveBtn'); btn.disabled=true;
+  let photo=d.photo||'';
+  try{
+    if(DLE&&DLE.blob){
+      const ext=DLE.blob.type==='image/png'?'png':DLE.blob.type==='image/webp'?'webp':'jpg';
+      const p='dies/'+(document.getElementById('de_date').value||todayISO())+'/'+crypto.randomUUID()+'.'+ext;
+      const {error}=await sb.storage.from(BUCKET).upload(p,DLE.blob,{contentType:DLE.blob.type||'image/jpeg'}); if(error) throw error; photo=p;
+    }
+  }catch(e){btn.disabled=false;showToast('Photo upload failed. Check your internet and try again.',true);return;}
+  const t=document.getElementById('de_type').value;
+  Object.assign(d,{name,date:document.getElementById('de_date').value||d.date,qty:Math.max(1,parseInt(document.getElementById('de_qty').value,10)||1),prodType:t,type:t,customerId:document.getElementById('f_customerId').value,orderId:document.getElementById('dl_job').value||'',photo});
+  const ok=await setList('dieshop:dies',DIES); btn.disabled=false;
+  if(ok){DLE=null;closeModal();showToast('Entry updated.');renderAll();}
 }
 async function deleteDie(id){
-  if(!confirm('Delete this die? This cannot be undone.'))return;
+  if(!confirm('Delete this die entry? This cannot be undone.'))return;
   DIES=DIES.filter(d=>d.id!==id);
   const ok=await setList('dieshop:dies',DIES);
-  if(ok){showToast('Die deleted.');renderAll();}
+  if(ok){showToast('Entry deleted.');renderAll();}
 }
 
 /* ===================== PARTIES (Party Master + ledger) ===================== */
@@ -1418,6 +1535,7 @@ async function quickParty(ev){
   if(!ok){CUSTOMERS=CUSTOMERS.filter(c=>c.id!==obj.id);return;}
   const o=document.createElement('option'); o.value=obj.id; o.textContent=name; sel.appendChild(o); sel.value=obj.id; if(sel._cbSync) sel._cbSync();
   if(typeof invPartyChanged==='function'&&document.getElementById('invJobs')) invPartyChanged();
+  if(typeof dlParty==='function'&&document.getElementById('dl_job')) dlParty();
   showToast('Party added.');
 }
 
@@ -3913,7 +4031,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-10-c';
+const BUILD='2026-12-10-d';
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}); if(!r.ok) return;
