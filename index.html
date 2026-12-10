@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0E1428">
 <title>DieTrack</title>
@@ -3897,6 +3898,23 @@ function afterLoad(){
   if(isOwner()){ loadActivity(); clearInterval(actTimer); actTimer=setInterval(loadActivity,60000); }
   if(roleOf()==='partner'){ setTimeout(showInvReminder,1500); clearInterval(actTimer); actTimer=setInterval(showInvReminder,30*60*1000); }
 }
+
+/* ===================== AUTO UPDATE CHECK ===================== */
+const BUILD='2026-12-10-b';
+async function checkUpdate(){
+  try{
+    const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}); if(!r.ok) return;
+    const m=(await r.text()).match(/const BUILD='([^']+)'/);
+    if(m&&m[1]!==BUILD&&!document.getElementById('updBar')){
+      const d=document.createElement('div'); d.id='updBar';
+      d.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom,0px));z-index:200;background:#10162A;color:#fff;border:1px solid #E0B055;border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;box-shadow:0 8px 28px rgba(0,0,0,.4);font-size:14px';
+      d.innerHTML='<span>A new version is available.</span><button class="btn btn-primary btn-sm" onclick="location.replace(location.pathname+\'?v=\'+Date.now())">Update now</button>';
+      document.body.appendChild(d);
+    }
+  }catch(e){}
+}
+setTimeout(checkUpdate,4000); setInterval(checkUpdate,5*60*1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden) checkUpdate();});
 
 async function enter(user){
   const {data,error}=await sb.from('dieshop_profiles').select('*').eq('user_id',user.id).maybeSingle();
