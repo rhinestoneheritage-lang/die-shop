@@ -456,6 +456,7 @@ main{padding-top:22px;}
   .invdoc .igrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;padding:14px 0;}
   .invdoc table.it{width:100%;border-collapse:collapse;font-size:14px;}
   .invdoc table.it th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);padding:8px 10px;background:var(--surface-2,rgba(128,128,128,.08));}
+  .invdoc table.it th.r{text-align:right;}
   .invdoc table.it td{padding:9px 10px;border-bottom:1px solid var(--border);}
   .invdoc .r{text-align:right;font-variant-numeric:tabular-nums;}
   .invdoc .tot{margin-left:auto;min-width:260px;max-width:100%;padding-top:10px;display:flex;flex-direction:column;gap:6px;}
@@ -466,6 +467,29 @@ main{padding-top:22px;}
   .act-item{padding:10px 0;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:2px;}
   .act-item.new{border-left:3px solid #ff5d5d;padding-left:10px;}
   .act-item .at{font-size:12px;color:var(--ink-soft);}
+
+  /* ---- mobile polish ---- */
+  .toolbar>*{min-width:0;max-width:100%;}
+  .user-btn{max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  @media(max-width:600px){
+    header.app-header{gap:8px;}
+    .brand{flex:0 0 auto;}
+    .brand-text{display:none;}
+    .header-right{flex:1 1 auto;min-width:0;justify-content:flex-end;gap:6px;}
+    .today-pill{display:none;}
+    .sync-pill{padding:5px 9px;font-size:11px;}
+    .bell-btn{width:34px;height:34px;}
+    .user-btn{max-width:34vw;font-size:12px;}
+    .toolbar select.filter-select,.toolbar .search-input,.toolbar input.search-input{flex:1 1 100%;width:100%;}
+    .toolbar input.date-filter{flex:1 1 calc(50% - 8px);width:calc(50% - 8px);}
+    .presets{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;}
+    .presets::-webkit-scrollbar{display:none;}
+    .presets .chip-btn{flex:0 0 auto;padding:8px 12px;}
+    .invdoc .ino{font-size:19px;}
+    .invdoc .tot{min-width:0;width:100%;}
+    .invdoc .iact .btn{flex:1 1 calc(50% - 8px);}
+    .modal.wide{max-width:100%;}
+  }
 </style>
 <style>.app-foot{max-width:1180px;margin:-70px auto 0;padding:0 16px 120px;text-align:center;font-size:11.5px;color:var(--ink-faint);font-weight:600;}body:not(.authed) .app-foot{display:none;}@media(min-width:761px){.app-foot{margin-top:-60px;padding-bottom:40px;}}</style>
 </head>
@@ -2134,7 +2158,7 @@ function renderJobs(){
       <button class="chip-btn ${jobDate===todayISO()?'on':''}" onclick="jobDate='${todayISO()}';renderJobs()">Today</button>
       <button class="chip-btn ${jobDate===''?'on':''}" onclick="jobDate='';renderJobs()">All</button>
       <button class="chip-btn ${jobLateOnly?'on':''}" onclick="jobLateOnly=!jobLateOnly;if(jobLateOnly)jobDate='';renderJobs()">Delivery late (${JOBS.filter(jobLate).length})</button>
-      <select class="filter-select" onchange="jobFilter=this.value;renderJobs()"><option value="">Sab status</option>${STAGES.map(s=>`<option ${jobFilter===s?'selected':''}>${s}</option>`).join('')}</select>
+      <select class="filter-select" onchange="jobFilter=this.value;renderJobs()"><option value="">All statuses</option>${STAGES.map(s=>`<option ${jobFilter===s?'selected':''}>${s}</option>`).join('')}</select>
       <input class="search-input" id="jobSearchInput" placeholder="Job no, party, design, operator..." value="${esc(jobSearch)}" oninput="jobSearch=this.value;rr(renderJobs)">
     </div>
     <div class="data-list" id="jobsList"></div>`;
@@ -2617,7 +2641,7 @@ function presetRange(k){
 function presetBar(fromV,toV,fn){
   const cur=[fromV==='invFrom'?invFrom:payFrom,toV==='invTo'?invTo:payTo].join('|');
   const L=[['today','Today'],['yesterday','Yesterday'],['week','This week'],['month','This month'],['lastmonth','Last month'],['fy','This FY'],['books','Since 10 Dec'],['all','All time']];
-  return `<div class="presets">${L.map(([k,l])=>`<button class="chip-btn ${cur===presetRange(k).join('|')?'on':''}" onclick="[${fromV},${toV}]=presetRange('${k}');${fn}()">${l}</button>`).join('')}</div>`;
+  let hit=false;return `<div class="presets">${L.map(([k,l])=>{const on=!hit&&cur===presetRange(k).join('|'); if(on) hit=true; return `<button class="chip-btn ${on?'on':''}" onclick="[${fromV},${toV}]=presetRange('${k}');${fn}()">${l}</button>`;}).join('')}</div>`;
 }
 function invFiltered(){
   const q=invSearch.toLowerCase();
@@ -2660,8 +2684,8 @@ function renderInvoices(){
     </div>
     ${K.due>0?`<div class="row-meta" style="margin:0 0 10px;gap:14px;"><span><b>Ageing:</b></span><span>0–30 days: ${fmtMoney(K.age.a)}</span><span>31–60 days: ${fmtMoney(K.age.b)}</span><span class="${K.age.c?'overdue':''}">60+ days: ${fmtMoney(K.age.c)}</span></div>`:''}
     <div class="toolbar" style="flex-wrap:wrap;">
-      <select class="filter-select" onchange="invFilter=this.value;renderInvoices()"><option value="">Sab status</option>${['Due','Unpaid','Partial','Overdue','Paid','Cancelled','Zybra'].map(s=>`<option value="${s}" ${invFilter===s?'selected':''}>${s==='Due'?'All with balance due':s}</option>`).join('')}</select>
-      <select class="filter-select" onchange="invParty=this.value;renderInvoices()"><option value="">Sab parties</option>${parties.map(([id,n])=>`<option value="${id}" ${invParty===id?'selected':''}>${esc(n)}</option>`).join('')}</select>
+      <select class="filter-select" onchange="invFilter=this.value;renderInvoices()"><option value="">All statuses</option>${['Due','Unpaid','Partial','Overdue','Paid','Cancelled','Zybra'].map(s=>`<option value="${s}" ${invFilter===s?'selected':''}>${s==='Due'?'All with balance due':s}</option>`).join('')}</select>
+      <select class="filter-select" onchange="invParty=this.value;renderInvoices()"><option value="">All parties</option>${parties.map(([id,n])=>`<option value="${id}" ${invParty===id?'selected':''}>${esc(n)}</option>`).join('')}</select>
       ${presetBar('invFrom','invTo','renderInvoices')}
       <input class="date-filter" type="date" value="${invFrom}" onchange="invFrom=this.value;renderInvoices()" aria-label="From date" title="From">
       <input class="date-filter" type="date" value="${invTo}" onchange="invTo=this.value;renderInvoices()" aria-label="To date" title="To">
@@ -2736,6 +2760,7 @@ function openInvoiceView(id){
     </div></div>`;
   openModal(true);
   document.getElementById('modalSaveBtn').style.display='none';
+  document.querySelector('.modal-foot').style.display='none';
 }
 async function deleteInvoice(id){
   const i=INVOICES.find(x=>x.id===id); if(!i) return;
@@ -3027,12 +3052,12 @@ function renderExpenses(){
   const locked=expMonth&&closingFor(expMonth);
   el.innerHTML=`
     <div class="section-head">
-      <div><div class="section-title">Expenses</div><div class="section-sub">${expMonth?monthLabel(expMonth):'Sab'} · ${fmtMoney(total)}${locked?' · month closed':''}</div></div>
+      <div><div class="section-title">Expenses</div><div class="section-sub">${expMonth?monthLabel(expMonth):'All'} · ${fmtMoney(total)}${locked?' · month closed':''}</div></div>
       <button class="btn btn-primary" onclick="openExpenseForm()">${ICON.plus} Add Expense</button>
     </div>
     <div class="toolbar">
       <input class="date-filter" type="month" value="${expMonth}" onchange="expMonth=this.value;renderExpenses()" aria-label="Month">
-      <button class="chip-btn ${expMonth===''?'on':''}" onclick="expMonth='';renderExpenses()">Sab</button>
+      <button class="chip-btn ${expMonth===''?'on':''}" onclick="expMonth='';renderExpenses()">All</button>
       <select class="filter-select" onchange="expCat=this.value;renderExpenses()"><option value="">All categories</option>${EXP_CATS.map(c=>`<option value="${c.v}" ${expCat===c.v?'selected':''}>${c.l}</option>`).join('')}</select>
     </div>
     ${byCat.length?`<div class="row-meta" style="margin:0 0 12px;">${byCat.map(x=>`<span><b>${esc(x.l)}:</b> ${fmtMoney(x.t)}</span>`).join('')}</div>`:''}
@@ -3588,7 +3613,7 @@ async function impiRun(){
 
 /* ===================== MODAL ===================== */
 function openModal(wide){document.querySelector('.modal').classList.toggle('wide',!!wide);document.getElementById('modalSaveBtn').style.display='';document.getElementById('overlay').classList.add('open');document.body.style.overflow='hidden';}
-function closeModal(){document.getElementById('overlay').classList.remove('open');document.body.style.overflow='';}
+function closeModal(){document.querySelector('.modal-foot').style.display='';document.getElementById('overlay').classList.remove('open');document.body.style.overflow='';}
 function handleSave(){} // overridden per-form
 document.getElementById('overlay').addEventListener('click',e=>{if(e.target.id==='overlay')closeModal();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
