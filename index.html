@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d4ed8">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -4147,7 +4150,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-12-g';
+const BUILD='2026-12-12-h';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
@@ -4271,7 +4274,7 @@ document.getElementById('loginForm').addEventListener('submit',async ev=>{
   const email=u.includes('@')?u:u.toLowerCase()+'@'+MAIL_DOMAIN;
   const b=document.getElementById('lg_btn'); b.disabled=true; b.textContent='Logging in…';
   const {data,error}=await sb.auth.signInWithPassword({email,password:p});
-  if(error||!data.user){ showLogin(/invalid/i.test((error&&error.message)||'')?'Incorrect username or password.':'Could not log in. Check your internet.'); return; }
+  if(error||!data.user){ showLogin(/invalid/i.test((error&&error.message)||'')?'Incorrect username or password.':(navigator.onLine===false?'No internet connection. Please check your network.':'Server is busy right now (not your internet or password). Please wait a minute and try again.')); return; }
   document.getElementById('lg_pass').value='';
   enter(data.user);
 });
