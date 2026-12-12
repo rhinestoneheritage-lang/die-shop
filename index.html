@@ -532,6 +532,13 @@ main{padding-top:22px;}
   .pwbox .pwt{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--accent-dark,var(--accent));font:inherit;font-size:12.5px;font-weight:700;padding:8px 10px;cursor:pointer;}
   .login-card .brand-text{display:block!important;}
   .lg-foot{margin-top:16px;text-align:center;font-size:11.5px;color:var(--ink-faint);}
+
+  .fsec{font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;color:var(--ink-faint);margin:6px 0 10px;padding-top:12px;border-top:1px solid var(--border);} #modalBody .fsec:first-child{border-top:0;padding-top:0;margin-top:0;}
+  .chipset{display:flex;flex-wrap:wrap;gap:8px;}
+  .chipx{border:1.5px solid var(--border);background:var(--surface);color:var(--ink);border-radius:999px;padding:10px 18px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;min-height:44px;}
+  .chipx.on{background:#1f2a44;color:#fff;border-color:#C9A04A;box-shadow:0 0 0 2px rgba(201,160,74,.35);}
+  .stepper{display:flex;align-items:stretch;gap:6px;} .stepper input{flex:1;min-width:0;text-align:center;font-weight:700;font-size:17px;}
+  .stepper button{flex:none;width:46px;border:1.5px solid var(--border);background:var(--surface);color:var(--ink);border-radius:12px;font-size:22px;font-weight:600;cursor:pointer;}
 </style>
 <style>.app-foot{max-width:1180px;margin:-70px auto 0;padding:0 16px 120px;text-align:center;font-size:11.5px;color:var(--ink-faint);font-weight:600;}body:not(.authed) .app-foot{display:none;}@media(min-width:761px){.app-foot{margin-top:-60px;padding-bottom:40px;}}</style>
 </head>
@@ -1171,7 +1178,7 @@ function renderDies(){
             <button class="icon-btn" aria-label="Edit" onclick="openDieEdit('${d.id}')">${ICON.edit}</button>
             <button class="icon-btn" aria-label="Delete" onclick="deleteDie('${d.id}')">${ICON.trash}</button>
           </div></div>
-        <div class="row-meta">${prodPlate(d.prodType)}<span class="plate gray">${Number(d.qty)||1} pc</span><span>${fmtDate(d.date)}</span></div>
+        <div class="row-meta">${prodPlate(d.prodType)}${colourPlate(d.colour)}<span class="plate gray">${Number(d.qty)||1} pc</span><span>${fmtDate(d.date)}</span></div>
       </div></div>`;}).join('');
   hydrateImages();
 }
@@ -1212,13 +1219,14 @@ function dlRender(){
         <div class="dltop"><b>${nextDieNo(i)}</b><button type="button" class="icon-btn" aria-label="Remove" onclick="dlDel('${r.k}')">${ICON.trash}</button></div>
         <input id="dn_${r.k}" value="${esc(r.name)}" placeholder="${r.auto==='ocr'&&!r.done?'Reading name…':'Die name'}" oninput="dlEdit('${r.k}','name',this.value)">
         <div class="dlsub"><input type="number" min="1" inputmode="numeric" value="${r.qty}" oninput="dlEdit('${r.k}','qty',this.value)" aria-label="Quantity"><select onchange="dlEdit('${r.k}','type',this.value)">${dlTypeOpts(r.type)}</select></div>
+        <select onchange="dlEdit('${r.k}','colour',this.value)" aria-label="Colour">${COLOURS.map(k=>`<option ${r.colour===k?'selected':''}>${k}</option>`).join('')}</select>
       </div></div>`).join(''):`<div class="empty-mini">No dies added yet — tap Camera or Gallery.</div>`;
   const t=document.getElementById('dlStat');
   if(t&&DL.rows.length&&!DL.busy) t.textContent=DL.rows.reduce((s,r)=>s+(Number(r.qty)||1),0)+' die(s) ready to log.';
 }
 function dlEdit(k,f,v){const r=DL.rows.find(x=>x.k===k); if(!r) return; r[f]=f==='qty'?Math.max(1,parseInt(v,10)||1):v; if(f==='name') r.edited=true;}
 function dlDel(k){const r=DL.rows.find(x=>x.k===k); if(r&&r.preview) URL.revokeObjectURL(r.preview); DL.rows=DL.rows.filter(x=>x.k!==k); dlRender();}
-function dlAddBlank(){DL.rows.push({k:uid('r'),blob:null,preview:'',name:'',qty:1,type:DL.type,auto:'',done:true}); dlRender();}
+function dlAddBlank(){DL.rows.push({k:uid('r'),blob:null,preview:'',name:'',qty:1,type:DL.type,colour:'Single',auto:'',done:true}); dlRender();}
 async function dlAdd(input){
   const files=[...input.files]; input.value=''; if(!files.length||!DL) return;
   const cur=DL, added=[];
@@ -1226,7 +1234,7 @@ async function dlAdd(input){
     const blob=await compressImage(f);
     if(!blob){showToast('One image format is not supported (use JPG/PNG/WebP).',true);continue;}
     const fn=nameFromFile(f.name);
-    const r={k:uid('r'),blob,preview:URL.createObjectURL(blob),name:fn||'',qty:1,type:cur.type,auto:fn?'file':'ocr',done:!!fn};
+    const r={k:uid('r'),blob,preview:URL.createObjectURL(blob),name:fn||'',qty:1,type:cur.type,colour:'Single',auto:fn?'file':'ocr',done:!!fn};
     cur.rows.push(r); added.push(r);
   }
   if(DL!==cur) return; dlRender();
@@ -1256,7 +1264,7 @@ async function dlSave(){
         const {error}=await sb.storage.from(BUCKET).upload(photo,r.blob,{contentType:r.blob.type||'image/jpeg'});
         if(error) throw error;
       }
-      made.push({id:uid('die'),dieNo:nextDieNo(n++),name:(r.name||'').trim()||('Die '+(i+1)),date,prodType:r.type,type:r.type,customerId,orderId,qty:Math.max(1,Number(r.qty)||1),photo,status:'Available',createdAt:new Date().toISOString()});
+      made.push({id:uid('die'),dieNo:nextDieNo(n++),name:(r.name||'').trim()||('Die '+(i+1)),date,prodType:r.type,type:r.type,colour:r.colour||'Single',customerId,orderId,qty:Math.max(1,Number(r.qty)||1),photo,status:'Available',createdAt:new Date().toISOString()});
     }
   }catch(e){btn.disabled=false;btn.textContent=lab;showToast('Photo upload failed. Check your internet and try again.',true);return;}
   DL.rows.forEach(r=>{if(r.preview) URL.revokeObjectURL(r.preview);});
@@ -1278,7 +1286,7 @@ function openDieEdit(id){
       <div class="field"><label for="de_qty">Qty</label><input id="de_qty" type="number" min="1" value="${Number(d.qty)||1}"></div>
     </div>
     <div class="field"><label for="de_name">Die name</label><input id="de_name" value="${esc(d.name)}"></div>
-    <div class="field"><label for="de_type">Made on</label><select id="de_type">${dlTypeOpts(d.prodType)}</select></div>
+    <div class="field-row"><div class="field"><label for="de_type">Made on</label><select id="de_type">${dlTypeOpts(d.prodType)}</select></div><div class="field"><label for="de_colour">Colour</label><select id="de_colour">${COLOURS.map(k=>`<option ${d.colour===k?'selected':''}>${k}</option>`).join('')}</select></div></div>
     <div class="field"><label for="f_customerId">Party</label><select id="f_customerId" onchange="dlParty()"><option value="">— Select party —</option>${PICK().map(c=>`<option value="${c.id}" ${d.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
     <div class="field"><label for="dl_job">Job</label><select id="dl_job" data-sel="${esc(d.orderId||'')}"><option value="">No job</option></select></div>
     <div class="field"><label>Photo</label><div class="team-actions"><span class="btn btn-ghost btn-sm filebtn">Replace photo<input type="file" accept="image/*" onchange="dePhoto(this)"></span></div>
@@ -1305,7 +1313,7 @@ async function dieEditSave(id){
     }
   }catch(e){btn.disabled=false;showToast('Photo upload failed. Check your internet and try again.',true);return;}
   const t=document.getElementById('de_type').value;
-  Object.assign(d,{name,date:document.getElementById('de_date').value||d.date,qty:Math.max(1,parseInt(document.getElementById('de_qty').value,10)||1),prodType:t,type:t,customerId:document.getElementById('f_customerId').value,orderId:document.getElementById('dl_job').value||'',photo});
+  Object.assign(d,{name,date:document.getElementById('de_date').value||d.date,qty:Math.max(1,parseInt(document.getElementById('de_qty').value,10)||1),prodType:t,type:t,colour:document.getElementById('de_colour').value,customerId:document.getElementById('f_customerId').value,orderId:document.getElementById('dl_job').value||'',photo});
   const ok=await setList('dieshop:dies',DIES); btn.disabled=false;
   if(ok){DLE=null;closeModal();showToast('Entry updated.');renderAll();}
 }
@@ -1680,12 +1688,12 @@ let cuttingDate=todayISO(), cuttingSearch='';
 function jobQty(j){return (j.items||[]).reduce((s,i)=>s+(Number(i.qty)||0),0);}
 function jobCut(j){return CUTTING.filter(c=>c.orderId===j.id).reduce((s,c)=>s+(Number(c.qty)||0),0);}
 function jobCutTxt(j){const q=jobQty(j),c=jobCut(j);return c+'/'+q+(c>=q&&q>0?' ✓':'');}
-function cutJobPick(){const j=JOBS.find(x=>x.id===document.getElementById('f_orderId').value); if(!j) return; const cs=document.getElementById('f_customerId'); if(cs&&[...cs.options].some(o=>o.value===j.customerId)) cs.value=j.customerId; const q=document.getElementById('f_qty'); if(q&&!q.value){const left=jobQty(j)-jobCut(j); if(left>0) q.value=left;}}
+function cutJobPick(){const j=JOBS.find(x=>x.id===document.getElementById('f_orderId').value); if(!j) return; const cs=document.getElementById('f_customerId'); if(cs&&[...cs.options].some(o=>o.value===j.customerId)) cs.value=j.customerId; const q=document.getElementById('f_qty'); if(q&&!q.dataset.t){const left=jobQty(j)-jobCut(j); if(left>0) q.value=left;}}
 function cutSummary(list){
   if(!list.length) return '';
   const by={}, ops={}; let amt=0;
   list.forEach(c=>{const t=c.cutType||'—'; by[t]=(by[t]||0)+(Number(c.qty)||0); const o=c.operator||'—'; ops[o]=(ops[o]||0)+(Number(c.qty)||0); amt+=(Number(c.rate)||0)*(Number(c.qty)||0);});
-  return `<div class="row-meta" style="margin:0 0 10px;gap:14px;">${Object.entries(by).map(([t,n])=>`<span><b>${esc(t)}:</b> ${n} pcs</span>`).join('')}${Object.entries(ops).map(([o,n])=>`<span>${esc(o)}: ${n}</span>`).join('')}<span class="fin"><b>Work value:</b> ${fmtMoney(r2(amt))}</span></div>`;
+  return `<div class="row-meta" style="margin:0 0 10px;gap:14px;">${Object.entries(by).map(([t,n])=>`<span><b>${esc(t)}:</b> ${n} pcs</span>`).join('')}${COLOURS.map(k=>[k,list.filter(c=>c.colour===k).reduce((x,c)=>x+(Number(c.qty)||0),0)]).filter(x=>x[1]).map(([k,n])=>`<span><b>${esc(k)} colour:</b> ${n}</span>`).join('')}${Object.entries(ops).map(([o,n])=>`<span>${esc(o)}: ${n}</span>`).join('')}<span class="fin"><b>Work value:</b> ${fmtMoney(r2(amt))}</span></div>`;
 }
 function openImgViewer(path){
   document.getElementById('modalTitle').textContent='Photo'; document.getElementById('modalBody').innerHTML=`<img data-path="${esc(path)}" style="width:100%;border-radius:10px" alt="">`;
@@ -1696,7 +1704,7 @@ function renderCutting(){
   if(!READY){el.innerHTML=loadingBlock();return;}
   let list=CUTTING.filter(c=>{
     const die=DIES.find(d=>d.id===c.dieId), cust=CUSTOMERS.find(x=>x.id===c.customerId);
-    const text=((die?die.dieNo+' '+die.name:'')+' '+(cust?cust.name:'')+' '+(c.operator||'')).toLowerCase();
+    const text=((die?die.dieNo+' '+die.name:'')+' '+(cust?cust.name:'')+' '+(c.operator||'')+' '+(c.colour||'')).toLowerCase();
     return (!cuttingDate||c.date===cuttingDate) && (!cuttingSearch||text.includes(cuttingSearch.toLowerCase()));
   }).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));
   const totalQty=list.reduce((s,c)=>s+(Number(c.qty)||0),0);
@@ -1735,7 +1743,7 @@ function renderCutting(){
           <div class="row-sub">${esc(cust?cust.name:'Unknown customer')}${order?' · '+esc(order.jobNo)+' (cut '+jobCutTxt(order)+')':''}</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
-          ${c.cutType?`<span class="plate ${c.cutType==='Laser'?'amber':c.cutType==='CNC'?'green':'gray'}">${esc(c.cutType)}</span>`:''}<span class="plate steel">${c.qty} pcs</span>
+          ${c.cutType?`<span class="plate ${c.cutType==='Laser'?'amber':c.cutType==='CNC'?'green':'gray'}">${esc(c.cutType)}</span>`:''}${colourPlate(c.colour)}<span class="plate steel">${c.qty} pcs</span>
           <div class="row-actions">
             <button class="icon-btn" aria-label="Edit entry" onclick="openCuttingForm('${c.id}')">${ICON.edit}</button>
             <button class="icon-btn" aria-label="Delete entry" onclick="deleteCutting('${c.id}')">${ICON.trash}</button>
@@ -1766,20 +1774,26 @@ function openCuttingForm(id){
   const editing=id?CUTTING.find(c=>c.id===id):null;
   document.getElementById('modalTitle').textContent=editing?'Edit Work Entry':'Add Today Work';
   document.getElementById('modalBody').innerHTML=`
+    <div class="fsec">Work</div>
     <div class="field-row">
       <div class="field"><label for="f_date">Date</label><input id="f_date" type="date" value="${editing?editing.date:todayISO()}"></div>
-      <div class="field"><label for="f_qty">Qty Cut *</label><input id="f_qty" type="number" inputmode="numeric" min="0" value="${editing?editing.qty:''}"></div>
+      <div class="field"><label for="f_qty">Qty cut *</label><div class="stepper"><button type="button" onclick="qtyStep(-1)" aria-label="Less">−</button><input id="f_qty" type="number" inputmode="numeric" min="1" value="${editing?editing.qty:1}" oninput="this.dataset.t='1'"><button type="button" onclick="qtyStep(1)" aria-label="More">+</button></div></div>
     </div>
-    <div class="field"><label>Die photo * ${editing&&editing.photo?'(uploading a new one replaces it)':''}</label><div class="team-actions"><span class="btn btn-ghost btn-sm filebtn">Camera<input type="file" accept="image/*" capture="environment" onchange="cutPhoto(this)"></span><span class="btn btn-ghost btn-sm filebtn">From gallery<input type="file" accept="image/*" onchange="cutPhoto(this)"></span></div><div id="cutPh" style="margin-top:6px;">${editing&&editing.photo?`<img class="thumb" data-path="${esc(editing.photo)}" alt="">`:''}</div></div>
-    <div class="field"><label for="f_cutType">Cutting type *</label><select id="f_cutType">${CUT_TYPES.map(t=>`<option ${editing&&editing.cutType===t?'selected':''}>${t}</option>`).join('')}</select></div>
-    <div class="field"><label for="f_dieId">Die (if in inventory, else leave blank)</label><select id="f_dieId"><option value="">— none —</option>${DIES.map(d=>`<option value="${d.id}" ${editing&&editing.dieId===d.id?'selected':''}>${esc(d.dieNo)} — ${esc(d.name)}</option>`).join('')}</select></div>
-    <div class="field"><label for="f_customerId">Customer * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ New party</a></label><select id="f_customerId">${PICK().map(c=>`<option value="${c.id}" ${editing&&editing.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label>Die photo * ${editing&&editing.photo?'(a new photo replaces the old one)':''}</label><div class="team-actions"><span class="btn btn-ghost btn-sm filebtn">Camera<input type="file" accept="image/*" capture="environment" onchange="cutPhoto(this)"></span><span class="btn btn-ghost btn-sm filebtn">From gallery<input type="file" accept="image/*" onchange="cutPhoto(this)"></span></div><div id="cutPh" style="margin-top:6px;">${editing&&editing.photo?`<img class="thumb" data-path="${esc(editing.photo)}" alt="">`:''}</div></div>
+    <div class="field"><label>Cutting type *</label>${chipPick('f_cutType',CUT_TYPES,editing&&editing.cutType||CUT_TYPES[0])}</div>
+    <div class="field"><label>Die colour *</label>${chipPick('f_colour',COLOURS,editing&&editing.colour||COLOURS[0])}</div>
+    <div class="fsec">Party &amp; job</div>
+    <div class="field"><label for="f_customerId">Party * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ New party</a></label><select id="f_customerId"><option value="">— Select party —</option>${PICK().map(c=>`<option value="${c.id}" ${editing&&editing.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
     <div class="field"><label for="f_orderId">Job (optional)</label><select id="f_orderId" onchange="cutJobPick()"><option value="">No job</option>${JOBS.filter(o=>o.status!=='Closed'&&o.status!=='Delivered'||(editing&&editing.orderId===o.id)).map(o=>{const cu=CUSTOMERS.find(x=>x.id===o.customerId);return `<option value="${o.id}" ${editing&&editing.orderId===o.id?'selected':''}>${esc(o.jobNo)} — ${esc(cu?cu.name:'')}</option>`;}).join('')}</select></div>
-    <div class="field"><label for="f_operator">Operator / Worker</label><input id="f_operator" list="operatorList" value="${esc(editing?.operator)}" placeholder="e.g. Ramesh"><datalist id="operatorList">${uniqueVals(CUTTING,'operator').map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
-    <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes">${esc(editing?.notes)}</textarea></div>
+    <div class="fsec">Details</div>
+    <div class="field-row">
+      <div class="field"><label for="f_operator">Operator / Worker</label><input id="f_operator" list="operatorList" value="${esc(editing?.operator)}" placeholder="e.g. Ramesh"><datalist id="operatorList">${uniqueVals(CUTTING,'operator').map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
+      <div class="field"><label for="f_dieId">Link a logged die (optional)</label><select id="f_dieId"><option value="">— none —</option>${DIES.slice().sort((x,y)=>(y.createdAt||'').localeCompare(x.createdAt||'')).slice(0,200).map(d=>`<option value="${d.id}" ${editing&&editing.dieId===d.id?'selected':''}>${esc(d.dieNo)} — ${esc(d.name)}</option>`).join('')}</select></div>
+    </div>
+    <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes" rows="2">${esc(editing?.notes)}</textarea></div>
   `;
   document.getElementById('modalSaveBtn').onclick=()=>saveCutting(id);
-  openModal();
+  openModal(true);
 }
 async function saveCutting(id){
   const dieId=document.getElementById('f_dieId').value;
@@ -1788,7 +1802,7 @@ async function saveCutting(id){
   if(!customerId||!qty){showToast('Party and quantity are required.',true);return;}
   const editing=id?CUTTING.find(c=>c.id===id):null;
   if(!CUTPH.blob&&!(editing&&editing.photo)){showToast('A die photo is required (Camera or Gallery).',true);return;}
-  const cutType=document.getElementById('f_cutType').value;
+  const cutType=document.getElementById('f_cutType').value, colour=document.getElementById('f_colour').value;
   let photo=editing?editing.photo||'':'';
   const sb_=document.getElementById('modalSaveBtn'); sb_.disabled=true;
   try{
@@ -1806,7 +1820,7 @@ async function saveCutting(id){
   const obj={
     id:id||uid('cut'),
     date:document.getElementById('f_date').value||todayISO(),
-    dieId, customerId, orderId, qty, cutType, photo,
+    dieId, customerId, orderId, qty, cutType, colour, photo,
     rate:editing&&editing.rate&&editing.cutType===cutType&&editing.customerId===customerId?editing.rate:rateFor(customerId,cutType),
     operator:document.getElementById('f_operator').value.trim(),
     notes:document.getElementById('f_notes').value.trim(),
@@ -2603,6 +2617,11 @@ async function fetchInvoices(){
 }
 let RATES=[];
 const CUT_TYPES=['Laser','CNC','Other'];
+const COLOURS=['Single','Double','Triple','4+ colour'];
+function chipPick(id,opts,sel){return `<input type="hidden" id="${id}" value="${esc(sel)}"><div class="chipset">${opts.map(o=>`<button type="button" class="chipx ${o===sel?'on':''}" onclick="chipSet('${id}',this)">${esc(o)}</button>`).join('')}</div>`;}
+function chipSet(id,b){document.getElementById(id).value=b.textContent;b.parentNode.querySelectorAll('.chipx').forEach(x=>x.classList.toggle('on',x===b));}
+function qtyStep(d){const q=document.getElementById('f_qty');q.value=Math.max(1,(parseInt(q.value,10)||0)+d);q.dataset.t='1';}
+const colourPlate=v=>v?`<span class="plate gray">${esc(v)} colour</span>`:'';
 async function fetchSettings(){
   const {data}=await sb.from('dieshop_settings').select('*');
   SETTINGS={}; (data||[]).forEach(r=>{SETTINGS[r.key]=r.value;});
@@ -4073,7 +4092,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-12-b';
+const BUILD='2026-12-12-c';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
