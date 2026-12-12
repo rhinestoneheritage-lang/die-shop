@@ -539,6 +539,15 @@ main{padding-top:22px;}
   .chipx.on{background:#1f2a44;color:#fff;border-color:#C9A04A;box-shadow:0 0 0 2px rgba(201,160,74,.35);}
   .stepper{display:flex;align-items:stretch;gap:6px;} .stepper input{flex:1;min-width:0;text-align:center;font-weight:700;font-size:17px;}
   .stepper button{flex:none;width:46px;border:1.5px solid var(--border);background:var(--surface);color:var(--ink);border-radius:12px;font-size:22px;font-weight:600;cursor:pointer;}
+
+  .overlay.fullw{padding:0!important;align-items:stretch!important;background:var(--bg,var(--surface));backdrop-filter:none;}
+  .overlay.fullw .modal{max-width:none!important;width:100%;height:100vh;height:100dvh;max-height:none!important;min-height:0;margin:0!important;border-radius:0!important;box-shadow:none;display:flex;flex-direction:column;overflow:hidden;animation:none;}
+  .overlay.fullw .modal-head,.overlay.fullw .modal-foot{flex:none;padding-left:max(16px,calc((100% - 880px)/2 + 16px));padding-right:max(16px,calc((100% - 880px)/2 + 16px));}
+  .overlay.fullw .modal-head{padding-top:max(14px,env(safe-area-inset-top,0px));}
+  .overlay.fullw .modal-head h3{font-size:19px;}
+  .overlay.fullw .modal-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px max(16px,calc((100% - 880px)/2 + 16px)) 28px;}
+  .overlay.fullw .modal-foot{position:static;padding-bottom:max(14px,env(safe-area-inset-bottom,0px));box-shadow:0 -6px 20px rgba(0,0,0,.08);}
+  @media(min-width:700px){.overlay.fullw .modal-foot .btn{min-width:120px;}}
 </style>
 <style>.app-foot{max-width:1180px;margin:-70px auto 0;padding:0 16px 120px;text-align:center;font-size:11.5px;color:var(--ink-faint);font-weight:600;}body:not(.authed) .app-foot{display:none;}@media(min-width:761px){.app-foot{margin-top:-60px;padding-bottom:40px;}}</style>
 </head>
@@ -609,11 +618,11 @@ main{padding-top:22px;}
   <div class="modal">
     <div class="modal-head">
       <h3 id="modalTitle">Add</h3>
-      <button class="icon-btn" onclick="closeModal()" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="icon-btn" onclick="cancelModal()" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
     <div class="modal-body" id="modalBody"></div>
     <div class="modal-foot">
-      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-ghost" onclick="cancelModal()">Cancel</button>
       <button class="btn btn-primary" id="modalSaveBtn" onclick="handleSave()">Save</button>
     </div>
   </div>
@@ -1208,7 +1217,7 @@ function openDieLog(){
       <div class="hint" id="dlStat" style="margin-top:6px;">The name is read from each photo automatically — check it and fix if needed.</div></div>
     <div id="dlRows"></div>`;
   document.getElementById('modalSaveBtn').onclick=dlSave;
-  openModal(true); dlRender();
+  openModal(true,true); dlRender();
 }
 function dlRender(){
   const box=document.getElementById('dlRows'); if(!box||!DL) return;
@@ -1793,7 +1802,7 @@ function openCuttingForm(id){
     <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes" rows="2">${esc(editing?.notes)}</textarea></div>
   `;
   document.getElementById('modalSaveBtn').onclick=()=>saveCutting(id);
-  openModal(true);
+  openModal(true,true);
 }
 async function saveCutting(id){
   const dieId=document.getElementById('f_dieId').value;
@@ -3002,7 +3011,7 @@ function openInvoiceForm(editId){
     <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes">${E?esc(E.notes||''):''}</textarea></div>
     <div class="card" id="invSummary"></div>`;
   document.getElementById('modalSaveBtn').onclick=saveInvoice;
-  openModal(true);
+  openModal(true,true);
   if(E){
     const lk=invLockedLines();
     document.getElementById('invJobs').innerHTML=lk.length?`<div class="row-sub" style="margin-bottom:4px">Job charges are locked. To change them, edit the job and re-issue the invoice.</div>`+lk.map(l=>`<div class="row-sub" style="padding:3px 0">• ${esc(l.description)} — ${fmtMoney(l.amount)}</div>`).join(''):`<div class="empty-mini">No job charges on this invoice.</div>`;
@@ -3805,11 +3814,16 @@ async function impiRun(){
 }
 
 /* ===================== MODAL ===================== */
-function openModal(wide){document.querySelector('.modal').classList.toggle('wide',!!wide);document.getElementById('modalSaveBtn').style.display='';document.getElementById('overlay').classList.add('open');document.body.style.overflow='hidden';}
-function closeModal(){document.querySelector('.modal-foot').style.display='';document.getElementById('overlay').classList.remove('open');document.body.style.overflow='';}
+let MD=false;
+function openModal(wide,full){document.querySelector('.modal').classList.toggle('wide',!!wide);document.getElementById('overlay').classList.toggle('fullw',!!full);document.getElementById('modalSaveBtn').style.display='';document.getElementById('overlay').classList.add('open');document.body.style.overflow='hidden';MD=false;const mb=document.getElementById('modalBody');if(mb)mb.scrollTop=0;}
+const modalIsForm=()=>document.getElementById('modalSaveBtn').style.display!=='none';
+function cancelModal(){if(MD&&modalIsForm()&&!confirm('Discard what you entered?'))return;closeModal();}
+function closeModal(){document.querySelector('.modal-foot').style.display='';MD=false;document.getElementById('overlay').classList.remove('open');document.getElementById('overlay').classList.remove('fullw');document.body.style.overflow='';}
 function handleSave(){} // overridden per-form
-document.getElementById('overlay').addEventListener('click',e=>{if(e.target.id==='overlay')closeModal();});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
+document.getElementById('overlay').addEventListener('click',e=>{if(e.target.id==='overlay'&&!modalIsForm())closeModal();});
+document.getElementById('modalBody').addEventListener('input',()=>{MD=true;});
+document.getElementById('modalBody').addEventListener('change',()=>{MD=true;});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modalIsForm())closeModal();});
 
 
 /* ===================== BYLINES ===================== */
@@ -4092,7 +4106,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-12-c';
+const BUILD='2026-12-12-d';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
