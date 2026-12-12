@@ -517,6 +517,21 @@ main{padding-top:22px;}
   .dlsub{display:flex;gap:6px;}
   .dlsub input{width:76px;flex:none;}
   .dlsub select{flex:1;min-width:0;}
+
+  .login-card form[hidden],.login-card [hidden]{display:none!important;}
+  .login-card{box-shadow:0 30px 80px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.06);}
+  .login-card .lg-h{font-size:21px;font-weight:800;letter-spacing:-.02em;margin:20px 0 2px;color:var(--ink);}
+  .login-card .lg-s{font-size:13.5px;color:var(--ink-soft);margin:0;}
+  .login-card form{margin-top:16px;gap:14px;}
+  .login-card .field input{height:48px;border-radius:12px;font-size:15px;}
+  .login-card .btn-primary{height:50px;border-radius:12px;font-size:15px;font-weight:700;}
+  .lg-tabs{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--surface-alt,rgba(128,128,128,.12));margin-top:18px;}
+  .lg-tabs button{flex:1;border:0;background:transparent;border-radius:9px;padding:9px 8px;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink-soft);cursor:pointer;}
+  .lg-tabs button.on{background:var(--surface,#fff);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.16);}
+  .pwbox{position:relative;} .pwbox input{width:100%;padding-right:62px;}
+  .pwbox .pwt{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--accent-dark,var(--accent));font:inherit;font-size:12.5px;font-weight:700;padding:8px 10px;cursor:pointer;}
+  .login-card .brand-text{display:block!important;}
+  .lg-foot{margin-top:16px;text-align:center;font-size:11.5px;color:var(--ink-faint);}
 </style>
 <style>.app-foot{max-width:1180px;margin:-70px auto 0;padding:0 16px 120px;text-align:center;font-size:11.5px;color:var(--ink-faint);font-weight:600;}body:not(.authed) .app-foot{display:none;}@media(min-width:761px){.app-foot{margin-top:-60px;padding-bottom:40px;}}</style>
 </head>
@@ -527,23 +542,23 @@ main{padding-top:22px;}
       <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M9 4v16M4 9h16"/></svg></div>
       <div class="brand-text"><div class="name">DieTrack</div><div class="tag">Die Shop Management</div></div>
     </div>
+    <div class="lg-tabs" id="suLinkBox" hidden><button type="button" id="tabLg" class="on" onclick="showSignup(false)">Log in</button><button type="button" id="tabSu" onclick="showSignup(true)">Request access</button></div>
+    <div class="lg-h" id="lgTitle">Welcome back</div><p class="lg-s" id="lgSub">Log in to manage your shop.</p>
     <form id="loginForm" autocomplete="on">
       <div class="login-err" id="loginErr" hidden></div>
       <div class="field"><label for="lg_user">Username</label><input id="lg_user" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
-      <div class="field"><label for="lg_pass">Password</label><input id="lg_pass" name="password" type="password" autocomplete="current-password" required></div>
+      <div class="field"><label for="lg_pass">Password</label><div class="pwbox"><input id="lg_pass" name="password" type="password" autocomplete="current-password" required><button type="button" class="pwt" onclick="const i=document.getElementById('lg_pass');i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'Show':'Hide'">Show</button></div></div>
       <button class="btn btn-primary" id="lg_btn" type="submit" style="justify-content:center;">Log in</button>
     </form>
-    <div class="login-hint" id="lgHint">Get your username and password from the Super Admin.</div>
-    <div style="text-align:center;margin-top:10px;" id="suLinkBox" hidden><a href="#" onclick="event.preventDefault();showSignup(true)" style="font-weight:600;">Create a new account (Sign up)</a></div>
+    <div class="login-hint" id="lgHint" style="text-align:center;">Get your username and password from the Super Admin.</div>
     <form id="signupForm" autocomplete="off" hidden>
       <div class="login-err" id="suErr" hidden></div>
       <div class="field"><label for="su_name">Your name</label><input id="su_name" required maxlength="60"></div>
       <div class="field"><label for="su_user">Username (small letters/numbers)</label><input id="su_user" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
-      <div class="field"><label for="su_pass">Password (kam se kam 8)</label><input id="su_pass" type="password" autocomplete="new-password" required></div>
+      <div class="field"><label for="su_pass">Password (at least 8 characters)</label><input id="su_pass" type="password" autocomplete="new-password" required></div>
       <div class="field"><label for="su_pass2">Confirm password</label><input id="su_pass2" type="password" autocomplete="new-password" required></div>
       <div class="field"><label for="su_code">Shop code (ask the Super Admin)</label><input id="su_code" autocapitalize="none" autocomplete="off" required></div>
       <button class="btn btn-primary" id="su_btn" type="submit" style="justify-content:center;">Send request</button>
-      <div style="text-align:center;margin-top:10px;"><a href="#" onclick="event.preventDefault();showSignup(false)">Back to Login</a></div>
     </form>
   </div>
 </div>
@@ -4058,7 +4073,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-12-a';
+const BUILD='2026-12-12-b';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
@@ -4150,7 +4165,9 @@ async function enter(user){
 function showSignup(on){
   document.getElementById('loginForm').style.display=on?'none':''; document.getElementById('signupForm').style.display=on?'':'none';
   document.getElementById('loginForm').hidden=on; document.getElementById('signupForm').hidden=!on;
-  document.getElementById('suLinkBox').hidden=on||!SIGNUP_OPEN; document.getElementById('lgHint').hidden=on;
+  document.getElementById('suLinkBox').hidden=!SIGNUP_OPEN; document.getElementById('lgHint').hidden=on;
+  document.getElementById('tabLg').classList.toggle('on',!on); document.getElementById('tabSu').classList.toggle('on',on);
+  document.getElementById('lgTitle').textContent=on?'Request access':'Welcome back'; document.getElementById('lgSub').textContent=on?'Fill this in. The Super Admin will approve your request.':'Log in to manage your shop.';
   const e=document.getElementById('suErr'); e.hidden=true;
 }
 let SIGNUP_OPEN=false;
