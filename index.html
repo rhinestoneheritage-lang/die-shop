@@ -2642,16 +2642,30 @@ function printDoc(title,body){
   const w=window.open('','_blank');
   if(!w){showToast('Popup blocked. Allow popups in your browser.',true);return;}
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>
-    body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;padding:24px;font-size:13px;line-height:1.45;}
-    .doc{max-width:760px;margin:0 auto;position:relative;}
-    h1{font-size:22px;margin:0 0 2px;} h2{font-size:15px;margin:0;letter-spacing:.08em;}
-    .top{display:flex;justify-content:space-between;gap:16px;border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:14px;}
-    .muted{color:#555;} .r{text-align:right;}
-    table{width:100%;border-collapse:collapse;margin:12px 0;} th,td{border-bottom:1px solid #ccc;padding:7px 6px;text-align:left;vertical-align:top;} th{background:#f2f2f2;font-size:12px;}
-    th.r,td.r{text-align:right;}
-    .tot{margin-left:auto;width:270px;} .tot div{display:flex;justify-content:space-between;padding:4px 0;} .tot .g{font-weight:bold;font-size:15px;border-top:2px solid #111;margin-top:4px;padding-top:8px;}
-    .wm{position:absolute;top:140px;left:0;right:0;text-align:center;font-size:70px;color:rgba(200,0,0,.15);transform:rotate(-18deg);font-weight:bold;pointer-events:none;}
-    .foot{margin-top:26px;font-size:11px;color:#666;border-top:1px solid #ccc;padding-top:8px;}
+    @page{size:A4;margin:12mm;}
+    *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+    body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1b2333;margin:0;padding:24px;font-size:13px;line-height:1.5;background:#fff;}
+    .doc{max-width:794px;margin:0 auto;position:relative;border-top:6px solid #1f2a44;padding-top:18px;}
+    h1{font-size:25px;margin:0 0 4px;color:#1f2a44;letter-spacing:-.01em;} h2{font-size:22px;margin:0 0 6px;color:#b8892b;letter-spacing:.14em;font-weight:800;}
+    .top{display:flex;justify-content:space-between;gap:20px;padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid #d9dde6;}
+    .muted{color:#5b6475;} .r{text-align:right;}
+    .cols{display:flex;gap:14px;margin-bottom:14px;} .cols>div{flex:1;min-width:0;}
+    .box{border:1px solid #d9dde6;border-radius:8px;padding:10px 14px;background:#fbfcfe;}
+    .lab{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#8a93a6;font-weight:700;margin-bottom:4px;}
+    .kv{display:flex;justify-content:space-between;gap:12px;padding:1px 0;} .kv span:first-child{color:#5b6475;}
+    table{width:100%;border-collapse:collapse;margin:6px 0 12px;} th,td{padding:9px 8px;text-align:left;vertical-align:top;}
+    th{background:#1f2a44;color:#fff;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;} td{border-bottom:1px solid #e6e9f0;}
+    tbody tr:nth-child(even) td{background:#f7f8fb;} th.r,td.r{text-align:right;font-variant-numeric:tabular-nums;}
+    .tot{margin-left:auto;width:290px;border:1px solid #d9dde6;border-radius:8px;padding:6px 14px;overflow:hidden;}
+    .tot div{display:flex;justify-content:space-between;gap:16px;padding:4px 0;font-variant-numeric:tabular-nums;}
+    .tot .g{background:#1f2a44;color:#fff;margin:6px -14px -6px;padding:11px 14px;font-weight:700;font-size:15px;}
+    .tot .due{font-weight:700;color:#b42318;}
+    .words{margin:12px 0;padding:9px 14px;border-left:4px solid #b8892b;background:#fbf7ec;border-radius:0 6px 6px 0;}
+    .sign{text-align:right;margin-top:30px;} .sign .line{display:inline-block;min-width:200px;border-top:1px solid #8a93a6;padding-top:5px;margin-top:44px;color:#5b6475;font-size:11.5px;}
+    .stamp{display:inline-block;border:2px solid;border-radius:6px;padding:1px 12px;font-weight:800;letter-spacing:.14em;font-size:13px;transform:rotate(-4deg);margin-top:2px;}
+    .stamp.paid{color:#157f3b;border-color:#157f3b;} .stamp.due{color:#b42318;border-color:#b42318;} .stamp.part{color:#b8710a;border-color:#b8710a;}
+    .wm{position:absolute;top:240px;left:0;right:0;text-align:center;font-size:80px;color:rgba(200,0,0,.13);transform:rotate(-18deg);font-weight:800;pointer-events:none;}
+    .foot{margin-top:26px;font-size:11px;color:#8a93a6;border-top:1px solid #d9dde6;padding-top:8px;text-align:center;}
     @media print{body{padding:0;}}
   </style></head><body><div class="doc">${body}</div><script>window.onload=function(){setTimeout(function(){window.print()},350)}<\/script></body></html>`);
   w.document.close();
@@ -2709,25 +2723,38 @@ function printInvoice(id){
   const partyState=stateOf(c&&c.gstin,c&&c.state);
   const supply=taxInv?`<div class="muted" style="margin:0 0 8px;">Place of supply: <b>${esc(partyState||'—')}</b>${G.kind==='intra'?' (same state: CGST + SGST)':G.kind==='inter'?' (other state: IGST)':''}</div>`:'';
   const bank=(SETTINGS.bank||'').trim(), terms=(SETTINGS.terms||'').trim();
+  const live=i.status==='issued'&&!i.source, stamp=!live?'':(due<=0?'<div class="stamp paid">PAID</div>':(paid>0?'<div class="stamp part">PART PAID</div>':'<div class="stamp due">UNPAID</div>'));
+  const rows2=i.lines.map((l,k)=>`<tr><td>${k+1}</td><td>${esc(l.description)}</td>${taxInv?`<td>${esc(hsn)}</td>`:''}<td class="r">${l.qty}</td><td class="r">${fmtMoney(l.qty?r2(l.amount/l.qty):l.amount)}</td><td class="r"><b>${fmtMoney(l.amount)}</b></td></tr>`).join('');
   printDoc('Invoice '+i.invoiceNo,`
     ${i.status==='cancelled'?'<div class="wm">CANCELLED</div>':''}
-    ${bizHead(taxInv?'TAX INVOICE':(i.taxPercent>0?'INVOICE':'INVOICE'),`<div><b>${esc(i.invoiceNo)}</b></div><div class="muted">Date: ${fmtDate(i.date)}</div>${i.dueDate?`<div class="muted">Due: ${fmtDate(i.dueDate)}</div>`:''}`)}
-    <div class="muted" style="margin-bottom:2px;">Bill to</div>${partyBlock(c)}
-    ${supply}
-    <table><thead><tr><th>#</th><th>Description</th>${taxInv?'<th>HSN/SAC</th>':''}<th class="r">Qty</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table>
+    ${bizHead(taxInv?'TAX INVOICE':'INVOICE',stamp)}
+    <div class="cols">
+      <div class="box"><div class="lab">Bill to</div>${partyBlock(c)}</div>
+      <div class="box"><div class="lab">Invoice details</div>
+        <div class="kv"><span>Invoice no.</span><b>${esc(i.invoiceNo)}</b></div>
+        <div class="kv"><span>Date</span><span>${fmtDate(i.date)}</span></div>
+        ${i.dueDate?`<div class="kv"><span>Due date</span><span>${fmtDate(i.dueDate)}</span></div>`:''}
+        ${taxInv?`<div class="kv"><span>Place of supply</span><span>${esc(partyState||'—')}</span></div>`:''}
+      </div>
+    </div>
+    ${taxInv&&G.kind==='intra'?'<div class="muted" style="margin:-4px 0 8px;font-size:11.5px;">Same state supply: CGST + SGST applied.</div>':taxInv&&G.kind==='inter'?'<div class="muted" style="margin:-4px 0 8px;font-size:11.5px;">Inter-state supply: IGST applied.</div>':''}
+    <table><thead><tr><th style="width:34px">#</th><th>Description</th>${taxInv?'<th>HSN/SAC</th>':''}<th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>${rows2}</tbody></table>
     <div class="tot">
       <div><span>Subtotal</span><span>${fmtMoney(i.subtotal)}</span></div>
       ${dtxt?`<div><span>${dtxt}</span><span>- ${fmtMoney(i.discountAmount)}</span></div>`:''}
       ${taxInv&&i.discountAmount>0?`<div><span>Taxable value</span><span>${fmtMoney(r2(i.subtotal-i.discountAmount))}</span></div>`:''}
       ${taxRows}
       <div class="g"><span>Total</span><span>${fmtMoney(i.total)}</span></div>
-      ${i.status==='issued'&&!i.source?`<div><span>Received</span><span>${fmtMoney(paid)}</span></div><div><span><b>Balance due</b></span><span><b>${fmtMoney(due)}</b></span></div>`:''}
     </div>
-    <div style="margin-top:10px;"><b>Amount in words:</b> ${esc(amountInWords(i.total))}</div>
-    ${bank?`<div style="margin-top:10px;"><b>Bank details:</b><br>${esc(bank).replace(/\n/g,'<br>')}</div>`:''}
-    ${i.notes?`<div style="margin-top:12px;"><b>Notes:</b> ${esc(i.notes)}</div>`:''}
-    ${terms?`<div class="muted" style="margin-top:12px;"><b>Terms:</b><br>${esc(terms).replace(/\n/g,'<br>')}</div>`:''}
-    <div class="foot">Computer generated invoice. Thank you for your business.</div>`);
+    ${live?`<div class="tot" style="margin-top:8px;"><div><span>Received</span><span>${fmtMoney(paid)}</span></div><div class="${due>0?'due':''}"><span>Balance due</span><span>${fmtMoney(due)}</span></div></div>`:''}
+    <div class="words"><span class="lab" style="display:block;margin:0;">Amount in words</span><b>${esc(amountInWords(i.total))}</b></div>
+    <div class="cols">
+      ${bank?`<div class="box"><div class="lab">Bank details</div>${esc(bank).replace(/\n/g,'<br>')}</div>`:''}
+      ${terms?`<div class="box"><div class="lab">Terms &amp; conditions</div><span class="muted">${esc(terms).replace(/\n/g,'<br>')}</span></div>`:''}
+    </div>
+    ${i.notes?`<div style="margin-top:4px;"><b>Notes:</b> ${esc(i.notes)}</div>`:''}
+    <div class="sign"><div>For <b>${esc(SETTINGS.business_name||'Die Shop')}</b></div><div class="line">Authorised Signatory</div></div>
+    <div class="foot">This is a computer generated invoice. Thank you for your business!</div>`);
 }
 function printReceipt(pid){
   const p=PAYMENTS.find(x=>x.id===pid); if(!p) return;
@@ -4031,7 +4058,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-10-e';
+const BUILD='2026-12-12-a';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
