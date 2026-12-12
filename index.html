@@ -548,6 +548,11 @@ main{padding-top:22px;}
   .overlay.fullw .modal-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px max(16px,calc((100% - 880px)/2 + 16px)) 28px;}
   .overlay.fullw .modal-foot{position:static;padding-bottom:max(14px,env(safe-area-inset-bottom,0px));box-shadow:0 -6px 20px rgba(0,0,0,.08);}
   @media(min-width:700px){.overlay.fullw .modal-foot .btn{min-width:120px;}}
+
+  .itm{display:flex;gap:10px;align-items:center;} .invdoc .thumb.ph{width:48px;height:48px;flex:none;}
+  .lphoto{display:flex;gap:10px;align-items:center;margin-bottom:8px;}
+  .lpth{width:64px;height:64px;flex:none;border-radius:10px;overflow:hidden;background:var(--surface-alt);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:10.5px;color:var(--ink-faint);text-align:center;}
+  .lpth img{width:100%;height:100%;object-fit:cover;}
 </style>
 <style>.app-foot{max-width:1180px;margin:-70px auto 0;padding:0 16px 120px;text-align:center;font-size:11.5px;color:var(--ink-faint);font-weight:600;}body:not(.authed) .app-foot{display:none;}@media(min-width:761px){.app-foot{margin-top:-60px;padding-bottom:40px;}}</style>
 </head>
@@ -2618,7 +2623,7 @@ function invState(i){
 }
 async function fetchInvoices(){
   const [ir,lr]=await Promise.all([pageAll('dieshop_invoices'),pageAll('dieshop_invoice_lines')]);
-  const byInv={}; lr.sort((a,b)=>a.position-b.position).forEach(l=>{(byInv[l.invoice_id]=byInv[l.invoice_id]||[]).push({jobId:l.job_id,kind:l.kind,description:l.description,qty:l.qty,amount:Number(l.amount)||0});});
+  const byInv={}; lr.sort((a,b)=>a.position-b.position).forEach(l=>{(byInv[l.invoice_id]=byInv[l.invoice_id]||[]).push({jobId:l.job_id,kind:l.kind,description:l.description,qty:l.qty,amount:Number(l.amount)||0,photo:l.photo||''});});
   META.invoices={};
   INVOICES=ir.map(i=>{META.invoices[i.id]={by:i.updated_by_name,at:i.updated_at};
     return {id:i.id,invoiceNo:i.invoice_no,customerId:i.party_id,date:i.invoice_date,subtotal:Number(i.subtotal)||0,discountType:i.discount_type,discountValue:Number(i.discount_value)||0,
@@ -2681,9 +2686,10 @@ function calcInv(sub,type,val,tax){
 }
 
 /* ----- print / save-as-PDF documents ----- */
-function printDoc(title,body){
+async function printDoc(title,body){
   const w=window.open('','_blank');
   if(!w){showToast('Popup blocked. Allow popups in your browser.',true);return;}
+  if(body&&typeof body.then==='function'){w.document.write('<p style="font-family:sans-serif;padding:24px;color:#555">Preparing invoice…</p>');try{body=await body;}catch(e){w.close();showToast('Could not prepare the document.',true);return;}w.document.open();}
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>
     @page{size:A4;margin:12mm;}
     *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
@@ -2708,6 +2714,7 @@ function printDoc(title,body){
     .stamp{display:inline-block;border:2px solid;border-radius:6px;padding:1px 12px;font-weight:800;letter-spacing:.14em;font-size:13px;transform:rotate(-4deg);margin-top:2px;}
     .stamp.paid{color:#157f3b;border-color:#157f3b;} .stamp.due{color:#b42318;border-color:#b42318;} .stamp.part{color:#b8710a;border-color:#b8710a;}
     .wm{position:absolute;top:240px;left:0;right:0;text-align:center;font-size:80px;color:rgba(200,0,0,.13);transform:rotate(-18deg);font-weight:800;pointer-events:none;}
+    .ph{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid #d9dde6;flex:none;} .itm{display:flex;gap:10px;align-items:center;}
     .foot{margin-top:26px;font-size:11px;color:#8a93a6;border-top:1px solid #d9dde6;padding-top:8px;text-align:center;}
     @media print{body{padding:0;}}
   </style></head><body><div class="doc">${body}</div><script>window.onload=function(){setTimeout(function(){window.print()},350)}<\/script></body></html>`);
@@ -2751,6 +2758,7 @@ function amountInWords(n){
   let s=(parts.join(' ')||'Zero')+' Rupees'; if(ps) s+=' and '+two(ps)+' Paise'; return s+' Only';
 }
 
+function linePhotos(lines){const seen=new Set();return lines.map(l=>{const p=l.photo||'';if(!p||seen.has(p))return '';seen.add(p);return p;});}
 function printInvoice(id){
   const i=INVOICES.find(x=>x.id===id); if(!i) return;
   const c=CUSTOMERS.find(x=>x.id===i.customerId), paid=invPaid(i), due=invDue(i);
@@ -2767,8 +2775,9 @@ function printInvoice(id){
   const supply=taxInv?`<div class="muted" style="margin:0 0 8px;">Place of supply: <b>${esc(partyState||'—')}</b>${G.kind==='intra'?' (same state: CGST + SGST)':G.kind==='inter'?' (other state: IGST)':''}</div>`:'';
   const bank=(SETTINGS.bank||'').trim(), terms=(SETTINGS.terms||'').trim();
   const live=i.status==='issued'&&!i.source, stamp=!live?'':(due<=0?'<div class="stamp paid">PAID</div>':(paid>0?'<div class="stamp part">PART PAID</div>':'<div class="stamp due">UNPAID</div>'));
-  const rows2=i.lines.map((l,k)=>`<tr><td>${k+1}</td><td>${esc(l.description)}</td>${taxInv?`<td>${esc(hsn)}</td>`:''}<td class="r">${l.qty}</td><td class="r">${fmtMoney(l.qty?r2(l.amount/l.qty):l.amount)}</td><td class="r"><b>${fmtMoney(l.amount)}</b></td></tr>`).join('');
-  printDoc('Invoice '+i.invoiceNo,`
+  const LP=linePhotos(i.lines), photoPaths=LP.filter(Boolean);
+  const rows2=i.lines.map((l,k)=>`<tr><td>${k+1}</td><td><div class="itm">${LP[k]&&IMGURL[LP[k]]?`<img class="ph" src="${esc(IMGURL[LP[k]].url)}" alt="">`:''}<span>${esc(l.description)}</span></div></td>${taxInv?`<td>${esc(hsn)}</td>`:''}<td class="r">${l.qty}</td><td class="r">${fmtMoney(l.qty?r2(l.amount/l.qty):l.amount)}</td><td class="r"><b>${fmtMoney(l.amount)}</b></td></tr>`).join('');
+  printDoc('Invoice '+i.invoiceNo,(async()=>{ if(photoPaths.length) await ensureUrls(photoPaths); const LP2=LP; const rowsP=i.lines.map((l,k)=>`<tr><td>${k+1}</td><td><div class="itm">${LP2[k]&&IMGURL[LP2[k]]?`<img class="ph" src="${esc(IMGURL[LP2[k]].url)}" alt="">`:''}<span>${esc(l.description)}</span></div></td>${taxInv?`<td>${esc(hsn)}</td>`:''}<td class="r">${l.qty}</td><td class="r">${fmtMoney(l.qty?r2(l.amount/l.qty):l.amount)}</td><td class="r"><b>${fmtMoney(l.amount)}</b></td></tr>`).join(''); return `
     ${i.status==='cancelled'?'<div class="wm">CANCELLED</div>':''}
     ${bizHead(taxInv?'TAX INVOICE':'INVOICE',stamp)}
     <div class="cols">
@@ -2781,7 +2790,7 @@ function printInvoice(id){
       </div>
     </div>
     ${taxInv&&G.kind==='intra'?'<div class="muted" style="margin:-4px 0 8px;font-size:11.5px;">Same state supply: CGST + SGST applied.</div>':taxInv&&G.kind==='inter'?'<div class="muted" style="margin:-4px 0 8px;font-size:11.5px;">Inter-state supply: IGST applied.</div>':''}
-    <table><thead><tr><th style="width:34px">#</th><th>Description</th>${taxInv?'<th>HSN/SAC</th>':''}<th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>${rows2}</tbody></table>
+    <table><thead><tr><th style="width:34px">#</th><th>Description</th>${taxInv?'<th>HSN/SAC</th>':''}<th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>${rowsP}</tbody></table>
     <div class="tot">
       <div><span>Subtotal</span><span>${fmtMoney(i.subtotal)}</span></div>
       ${dtxt?`<div><span>${dtxt}</span><span>- ${fmtMoney(i.discountAmount)}</span></div>`:''}
@@ -2797,7 +2806,7 @@ function printInvoice(id){
     </div>
     ${i.notes?`<div style="margin-top:4px;"><b>Notes:</b> ${esc(i.notes)}</div>`:''}
     <div class="sign"><div>For <b>${esc(SETTINGS.business_name||'Die Shop')}</b></div><div class="line">Authorised Signatory</div></div>
-    <div class="foot">This is a computer generated invoice. Thank you for your business!</div>`);
+    <div class="foot">This is a computer generated invoice. Thank you for your business!</div>`;})());
 }
 function printReceipt(pid){
   const p=PAYMENTS.find(x=>x.id===pid); if(!p) return;
@@ -2940,7 +2949,7 @@ function openInvoiceView(id){
       <div><div class="lbl2">Invoice date</div><div>${fmtDate(i.date)}</div><div class="lbl2" style="margin-top:10px">Due date</div><div>${i.dueDate?fmtDate(i.dueDate):'—'}</div></div>
     </div>
     <div style="overflow-x:auto"><table class="it"><thead><tr><th style="width:36px">#</th><th>Item</th><th class="r">Qty</th><th class="r">Amount</th></tr></thead>
-    <tbody>${i.lines.map((l,k)=>`<tr><td>${k+1}</td><td>${esc(l.description)}</td><td class="r">${l.qty}</td><td class="r">${fmtMoney(l.amount)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">No line items</td></tr>'}</tbody></table></div>
+    <tbody>${(()=>{const LP=linePhotos(i.lines);return i.lines.map((l,k)=>`<tr><td>${k+1}</td><td><div class="itm">${LP[k]?`<img class="thumb ph" data-path="${esc(LP[k])}" alt="design" onclick="openImgViewer('${esc(LP[k])}')">`:''}<span>${esc(l.description)}</span></div></td><td class="r">${l.qty}</td><td class="r">${fmtMoney(l.amount)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">No line items</td></tr>'})()}</tbody></table></div>
     <div class="tot">
       <div><span>Subtotal</span><span>${fmtMoney(i.subtotal)}</span></div>
       ${i.discountAmount>0?`<div><span>Discount${i.discountType==='percent'?' ('+i.discountValue+'%)':''}</span><span>− ${fmtMoney(i.discountAmount)}</span></div>`:''}
@@ -2963,6 +2972,7 @@ function openInvoiceView(id){
   openModal(true);
   document.getElementById('modalSaveBtn').style.display='none';
   document.querySelector('.modal-foot').style.display='none';
+  hydrateImages();
 }
 async function deleteInvoice(id){
   const i=INVOICES.find(x=>x.id===id); if(!i) return;
@@ -2976,7 +2986,7 @@ function dupInvoice(id){
   openInvoiceForm();
   setTimeout(()=>{
     const cs=document.getElementById('f_customerId'); if(cs){cs.value=i.customerId; invPartyChanged();}
-    INVL=i.lines.map(l=>({d:l.description,q:l.qty,r:l.qty?r2(l.amount/l.qty):l.amount})); invRenderLines();
+    INVL=i.lines.map(l=>({d:l.description,q:l.qty,r:l.qty?r2(l.amount/l.qty):l.amount,p:l.photo||''})); invRenderLines();
     document.getElementById('f_dtype').value=i.discountType||'percent'; document.getElementById('f_dvalue').value=i.discountValue||0; document.getElementById('f_tax').value=i.taxPercent||0;
     document.querySelectorAll('.invjob').forEach(x=>x.checked=false); invPreview();
     showToast('A copy of the old invoice is open — check the date and rates, then Save.');
@@ -2994,7 +3004,7 @@ async function cancelInvoice(id){
 function openInvoiceForm(editId){
   INV_EDIT=(typeof editId==='string')?editId:'';
   const E=INV_EDIT?INVOICES.find(x=>x.id===INV_EDIT):null;
-  INVL=E?E.lines.filter(l=>!l.jobId).map(l=>({d:l.description,q:l.qty,r:l.qty?r2(l.amount/l.qty):l.amount})):[{d:'',q:1,r:''}];
+  INVL=E?E.lines.filter(l=>!l.jobId).map(l=>({d:l.description,q:l.qty,r:l.qty?r2(l.amount/l.qty):l.amount,p:l.photo||''})):[{d:'',q:1,r:''}];
   if(E&&!INVL.length) INVL=[{d:'',q:1,r:''}];
   document.getElementById('modalTitle').textContent=E?'Edit Invoice '+E.invoiceNo:'New Invoice';
   document.getElementById('modalBody').innerHTML=`
@@ -3025,18 +3035,29 @@ function invRenderLines(){
   const el=document.getElementById('invLines'); if(!el) return;
   el.innerHTML=INVL.map((x,i)=>`<div class="item-box" style="padding:8px;margin-bottom:6px;">
     <div class="field" style="margin-bottom:6px;"><input placeholder="Item / design name" value="${esc(x.d)}" oninput="INVL[${i}].d=this.value">
-    </div><div class="field-row" style="align-items:end;">
+    </div>
+    <div class="lphoto"><div class="lpth">${x.pv?`<img src="${x.pv}" alt="">`:x.p?`<img data-path="${esc(x.p)}" alt="">`:'<span>No photo</span>'}</div>
+      <div class="team-actions"><span class="btn btn-ghost btn-sm filebtn">${x.pv||x.p?'Change photo':'Add design photo'}<input type="file" accept="image/*" onchange="invLinePhoto(${i},this)"></span>${x.pv||x.p?`<button type="button" class="btn btn-ghost btn-sm" onclick="invLineNoPhoto(${i})">Remove</button>`:''}</div></div>
+    <div class="field-row" style="align-items:end;">
     <div class="field"><label>Qty</label><input type="number" inputmode="numeric" min="1" value="${x.q}" oninput="INVL[${i}].q=this.value;invPreview()"></div>
     <div class="field"><label>Rate ₹</label><input type="number" inputmode="decimal" min="0" step="any" value="${x.r}" oninput="INVL[${i}].r=this.value;invPreview()"></div>
     <button type="button" class="icon-btn" aria-label="Remove item" onclick="INVL.splice(${i},1);invRenderLines();invPreview()">${ICON.trash}</button></div></div>`).join('');
+  hydrateImages();
 }
+async function invLinePhoto(i,input){
+  const f=input.files[0]; input.value=''; if(!f||!INVL[i]) return;
+  const blob=await compressImage(f); if(!blob){showToast('This image format is not supported (use JPG/PNG/WebP).',true);return;}
+  if(INVL[i].pv) URL.revokeObjectURL(INVL[i].pv);
+  INVL[i].blob=blob; INVL[i].pv=URL.createObjectURL(blob); INVL[i].p=''; invRenderLines();
+}
+function invLineNoPhoto(i){const x=INVL[i]; if(!x) return; if(x.pv) URL.revokeObjectURL(x.pv); x.blob=null; x.pv=''; x.p=''; invRenderLines();}
 function invDueAuto(){
   const c=CUSTOMERS.find(x=>x.id===document.getElementById('f_customerId').value), d=document.getElementById('f_date').value, f=document.getElementById('f_due'); if(!f||!d) return;
   const n=Number(c&&c.creditPeriod)||0; const dt=new Date(d+'T00:00:00'); dt.setDate(dt.getDate()+n);
   f.value=dt.getFullYear()+'-'+pad2(dt.getMonth()+1)+'-'+pad2(dt.getDate());
 }
-function invAddLine(){INVL.push({d:'',q:1,r:''});invRenderLines();}
-function invLinesClean(){return INVL.filter(x=>String(x.d).trim()||Number(x.r)>0).map(x=>({description:String(x.d).trim(),qty:Math.max(1,parseInt(x.q,10)||1),rate:Number(x.r)||0}));}
+function invAddLine(){INVL.push({d:'',q:1,r:'',p:''});invRenderLines();}
+function invLinesClean(){return INVL.filter(x=>String(x.d).trim()||Number(x.r)>0).map(x=>({description:String(x.d).trim(),qty:Math.max(1,parseInt(x.q,10)||1),rate:Number(x.r)||0,photo:x.p||''}));}
 function invPartyChanged(){
   const pid=document.getElementById('f_customerId').value, c=CUSTOMERS.find(x=>x.id===pid);
   if(c){document.getElementById('f_dtype').value=c.discountType||'percent';document.getElementById('f_dvalue').value=c.discountValue||0;}
@@ -3052,7 +3073,7 @@ function invPreview(){
 }
 async function saveInvoice(){
   const pid=document.getElementById('f_customerId').value, ids=INV_EDIT?[]:invSelected();
-  const lines=invLinesClean();
+  let lines=invLinesClean();
   if(!pid){showToast('Select a party first, or add one with "+ New party".',true);return;}
   if(!ids.length&&!lines.length&&!(INV_EDIT&&invLockedLines().length)){showToast('Tick at least one job or add one item.',true);return;}
   const badL=lines.find(l=>!l.description||l.rate<=0);
@@ -3061,6 +3082,13 @@ async function saveInvoice(){
   if(dv<0||tx<0||tx>100||(dt==='percent'&&dv>100)){showToast('Invalid discount or tax.',true);return;}
   const btn=document.getElementById('modalSaveBtn'); btn.disabled=true; btn.textContent='Saving…';
   try{
+    for(const x of INVL){
+      if(!x.blob) continue; btn.textContent='Uploading photo…';
+      const ext=x.blob.type==='image/png'?'png':x.blob.type==='image/webp'?'webp':'jpg', path='invoices/'+crypto.randomUUID()+'.'+ext;
+      const {error:ue}=await sb.storage.from(BUCKET).upload(path,x.blob,{contentType:x.blob.type||'image/jpeg'}); if(ue) throw new Error('Photo upload failed. Check your internet and try again.');
+      x.p=path; x.blob=null; if(x.pv){URL.revokeObjectURL(x.pv);x.pv='';}
+    }
+    lines=invLinesClean(); btn.textContent='Saving…';
     if(INV_EDIT){
       const {error:e2}=await sb.rpc('dieshop_update_invoice',{p:{id:INV_EDIT,lines,due_date:(document.getElementById('f_due').value||''),invoice_date:document.getElementById('f_date').value||todayISO(),discount_type:dt,discount_value:dv,tax_percent:tx,notes:document.getElementById('f_notes').value.trim()}});
       if(e2) throw e2;
@@ -4107,7 +4135,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-12-e';
+const BUILD='2026-12-12-f';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
