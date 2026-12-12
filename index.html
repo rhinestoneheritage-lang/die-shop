@@ -2998,7 +2998,7 @@ function openInvoiceForm(editId){
   if(E&&!INVL.length) INVL=[{d:'',q:1,r:''}];
   document.getElementById('modalTitle').textContent=E?'Edit Invoice '+E.invoiceNo:'New Invoice';
   document.getElementById('modalBody').innerHTML=`
-    <div class="field"><label for="f_customerId">Party *${E?'':` <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ New party</a>`}</label><select id="f_customerId" ${E?'disabled':''} onchange="invPartyChanged()">${(E?CUSTOMERS:PICK()).map(c=>`<option value="${c.id}" ${E&&c.id===E.customerId?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label for="f_customerId">Party *${E?'':` <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ New party</a>`}</label><select id="f_customerId" ${E?'disabled':''} onchange="invPartyChanged()">${E?'':'<option value="">— Select party —</option>'}${(E?CUSTOMERS:PICK()).map(c=>`<option value="${c.id}" ${E&&c.id===E.customerId?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
     <div class="field-row"><div class="field"><label for="f_date">Invoice date</label><input id="f_date" type="date" value="${E?E.date:todayISO()}" ${E?'':'onchange="invDueAuto()"'}></div>
     <div class="field"><label for="f_due">Due date</label><input id="f_due" type="date" value="${E?E.dueDate||'':''}"></div></div>
     <div><div class="group-label" style="margin:0 0 6px;">Jobs (not yet invoiced)</div><div id="invJobs"></div></div>
@@ -3130,21 +3130,22 @@ function dayReport(d){
   const modes={};pays.forEach(p=>{const m=p.mode||'—';modes[m]=r2((modes[m]||0)+(Number(p.amount)||0));});
   const exps=EXPENSES.filter(e=>e.date===d);
   const expTotal=r2(exps.reduce((s,e)=>s+e.amount,0));
-  const cutLog=CUTTING.filter(c=>c.date===d), designLog=DESIGNS.filter(x=>x.date===d);
+  const cutLog=CUTTING.filter(c=>c.date===d), designLog=DESIGNS.filter(x=>x.date===d), diesLog=DIES.filter(x=>x.date===d), diesMade=diesLog.reduce((s,x)=>s+(Number(x.qty)||1),0);
   const cutLogQty=cutLog.reduce((s,c)=>s+(Number(c.qty)||0),0), designLogQty=designLog.reduce((s,x)=>s+(Number(x.qty)||1),0);
   const pendingJobs=JOBS.filter(j=>j.status!=='Delivered');
   const pendingParties=PICK().map(c=>({name:c.name,bal:partyBalance(c)})).filter(x=>x.bal>0.004).sort((a,b)=>b.bal-a.bal);
-  return {d,cutLog,designLog,cutLogQty,designLogQty,jobs,T,byParty,byOp,delivered,invs,billed,pays,collected,modes,exps,expTotal,pendingJobs,pendingParties,pendingTotal:r2(pendingParties.reduce((s,x)=>s+x.bal,0))};
+  return {d,cutLog,designLog,diesLog,diesMade,cutLogQty,designLogQty,jobs,T,byParty,byOp,delivered,invs,billed,pays,collected,modes,exps,expTotal,pendingJobs,pendingParties,pendingTotal:r2(pendingParties.reduce((s,x)=>s+x.bal,0))};
 }
 function repTable(head,rows,right){return `<table><tr>${head.map((x,i)=>`<th class="${right.includes(i)?'r':''}">${esc(x)}</th>`).join('')}</tr>${rows.length?rows.map(r=>`<tr>${r.map((x,i)=>`<td class="${right.includes(i)?'r':''}">${esc(String(x))}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${head.length}" class="muted">Nothing</td></tr>`}</table>`;}
 function repSections(R){
   const m=fmtMoney;
   const grpRows=(g)=>g.map(x=>[x.name,x.jobs,x.dies,m(x.design),m(x.cut),m(x.total)]);
   return [
-    {t:'Summary',head:['Item','Value'],rows:[['Jobs created',R.jobs.length],['Dies cut (Today Work)',R.cutLogQty],['Designs made (Designs tab)',R.designLogQty],['Dies (qty)',R.T.dies],['Designing income',m(R.T.design)],['Cutting income',m(R.T.cut)],['Other charges',m(R.T.other)],['Job value (total)',m(R.T.total)],['Delivered (status changed today)',R.delivered.length],['Invoices issued',R.invs.length+' · '+m(R.billed)],['Collection (payments received)',m(R.collected)],['Expenses',m(R.expTotal)],['Collection − Expenses',m(r2(R.collected-R.expTotal))],['Pending jobs (now)',R.pendingJobs.length],['Party pending balance (now)',m(R.pendingTotal)]],right:[1]},
+    {t:'Summary',head:['Item','Value'],rows:[['Jobs created',R.jobs.length],['Dies made (Dies tab)',R.diesMade],['Dies cut (Today Work)',R.cutLogQty],['Designs made (Designs tab)',R.designLogQty],['Dies (qty)',R.T.dies],['Designing income',m(R.T.design)],['Cutting income',m(R.T.cut)],['Other charges',m(R.T.other)],['Job value (total)',m(R.T.total)],['Delivered (status changed today)',R.delivered.length],['Invoices issued',R.invs.length+' · '+m(R.billed)],['Collection (payments received)',m(R.collected)],['Expenses',m(R.expTotal)],['Collection − Expenses',m(r2(R.collected-R.expTotal))],['Pending jobs (now)',R.pendingJobs.length],['Party pending balance (now)',m(R.pendingTotal)]],right:[1]},
     {t:'Party-wise production',head:['Party','Jobs','Dies','Designing','Cutting','Total'],rows:grpRows(R.byParty),right:[1,2,3,4,5]},
     {t:'Operator-wise production',head:['Operator','Jobs','Dies','Designing','Cutting','Total'],rows:grpRows(R.byOp),right:[1,2,3,4,5]},
-    {t:'Today Work (today)',head:['Die','Party','Qty'],rows:R.cutLog.map(c=>{const dd=DIES.find(x=>x.id===c.dieId);return [dd?dd.dieNo:'—',partyName(c.customerId),c.qty];}),right:[2]},
+    {t:'Dies made today (Dies tab)',head:['Die no','Name','Party','Type','Colour','Qty'],rows:R.diesLog.map(x=>[x.dieNo,x.name,x.customerId?partyName(x.customerId):'—',x.prodType||'—',x.colour||'—',x.qty||1]),right:[5]},
+    {t:'Today Work (today)',head:['Die','Party','Type','Colour','Qty'],rows:R.cutLog.map(c=>{const dd=DIES.find(x=>x.id===c.dieId);return [dd?dd.dieNo:'—',partyName(c.customerId),c.cutType||'—',c.colour||'—',c.qty];}),right:[4]},
     {t:'Designs (today)',head:['Design','Designer','Party','Qty'],rows:R.designLog.map(x=>[x.designName,x.designerName||'—',partyName(x.customerId),x.qty||1]),right:[3]},
     {t:'Jobs',head:['Job','Party','Operator','Status','Value'],rows:R.jobs.map(j=>[j.jobNo,partyName(j.customerId),j.operator||'—',j.status,m(jobTotals(j).all)]),right:[4]},
     {t:'Invoices',head:['Invoice','Party','Total'],rows:R.invs.map(i=>[i.invoiceNo||i.id,partyName(i.customerId),m(i.total)]),right:[2]},
@@ -3166,7 +3167,7 @@ function renderReports(){
     <div class="toolbar"><input class="date-filter" type="date" value="${repDate}" onchange="repDate=this.value||todayISO();renderReports()" aria-label="Date"><button class="chip-btn" onclick="repDate=todayISO();renderReports()">Today</button></div>
     <div class="plate-grid" style="margin-bottom:14px;">
       <div class="stat-plate"><div class="num">${R.jobs.length}</div><div class="lbl">Jobs</div></div>
-      <div class="stat-plate"><div class="num">${R.T.dies}</div><div class="lbl">Dies</div></div>
+      <div class="stat-plate"><div class="num">${R.diesMade}</div><div class="lbl">Dies made</div></div>
       <div class="stat-plate"><div class="num">${fmtMoney(R.T.design)}</div><div class="lbl">Designing</div></div>
       <div class="stat-plate"><div class="num">${fmtMoney(R.T.cut)}</div><div class="lbl">Cutting</div></div>
       <div class="stat-plate"><div class="num">${fmtMoney(R.collected)}</div><div class="lbl">Collection</div></div>
@@ -4106,7 +4107,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-12-d';
+const BUILD='2026-12-12-e';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
@@ -4114,8 +4115,8 @@ async function checkUpdate(){
     const m=(await r.text()).match(/const BUILD='([^']+)'/);
     if(m&&m[1]!==BUILD&&!document.getElementById('updBar')){
       const d=document.createElement('div'); d.id='updBar';
-      d.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom,0px));z-index:200;background:#10162A;color:#fff;border:1px solid #E0B055;border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;box-shadow:0 8px 28px rgba(0,0,0,.4);font-size:14px';
-      d.innerHTML='<span>A new version is available.</span><button class="btn btn-primary btn-sm" onclick="location.replace(location.pathname+\'?v=\'+Date.now())">Update now</button>';
+      d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:400;background:linear-gradient(90deg,#10162A,#1F2A5A);color:#fff;border-bottom:2px solid #E0B055;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;box-shadow:0 6px 22px rgba(0,0,0,.4);font-size:14px;font-weight:600;text-align:center;';
+      d.innerHTML='<span>New update is available</span><button class="btn btn-primary btn-sm" onclick="location.replace(location.pathname+\'?v=\'+Date.now())">Update now</button>';
       document.body.appendChild(d);
     }
   }catch(e){}
@@ -4135,7 +4136,7 @@ function enhanceSelect(sel){
   const money=canFinance();
   let items=[],act=0;
   const optName=v=>{const o=[...sel.options].find(x=>x.value===v);return o?o.textContent:'';};
-  const sync=()=>{inp.value=optName(sel.value);};
+  const sync=()=>{inp.value=sel.value?optName(sel.value):'';};
   sel._cbSync=sync;
   const d=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value');
   Object.defineProperty(sel,'value',{get(){return d.get.call(this);},set(v){d.set.call(this,v);sync();}});
