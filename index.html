@@ -218,6 +218,7 @@
   .search-input{flex:1;min-width:140px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);font-size:16px;background:var(--surface);color:var(--ink);}
   .search-input:focus{outline:none;border-color:var(--accent);}
   select.filter-select, input.date-filter{padding:10px 10px;border:1px solid var(--border);border-radius:var(--radius);font-size:16px;background:var(--surface);color:var(--ink);}
+  .pay-cards{display:none;} @media(max-width:760px){.pay-tbl{display:none;}.pay-cards{display:block;}}
   .rp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px;}
   .rp-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:8px;}
   .rp-nav .nb{width:36px;height:36px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);font-size:18px;font-weight:700;cursor:pointer;color:var(--ink);}
@@ -808,8 +809,8 @@ const TABLES={
     fromRow:r=>({id:r.id,partyNo:r.party_no,name:r.name,category:r.category,contact:r.contact,phone:r.phone,email:r.email,address:r.address,gstin:r.gstin,openingBalance:Number(r.opening_balance)||0,discountType:r.discount_type,discountValue:Number(r.discount_value)||0,notes:r.notes,createdAt:r.created_at,partyType:r.party_type||'customer',source:r.source||'',importedAt:r.imported_at||'',sourceCreated:r.source_created||'',pan:r.pan||'',gstType:r.gst_type||'',city:r.city||'',state:r.state||'',pincode:r.pincode||'',shippingAddress:r.shipping_address||'',creditPeriod:r.credit_period,creditLimit:r.credit_limit}),
     toRow:o=>({id:o.id,name:o.name,category:o.category||'regular',contact:o.contact||'',phone:o.phone||'',email:o.email||'',address:o.address||'',gstin:o.gstin||'',opening_balance:Number(o.openingBalance)||0,discount_type:o.discountType||'percent',discount_value:Number(o.discountValue)||0,notes:o.notes||'',party_type:o.partyType||'customer'})},
   payments:{table:'dieshop_payments',
-    fromRow:r=>({id:r.id,customerId:r.party_id,date:r.pay_date,amount:Number(r.amount)||0,mode:r.mode,orderId:r.order_ref,invoiceId:r.invoice_id||'',accountId:r.account_id||'',notes:r.notes,createdAt:r.created_at}),
-    toRow:o=>({id:o.id,party_id:o.customerId,pay_date:o.date,amount:Number(o.amount)||0,mode:o.mode||'Cash',order_ref:o.orderId||'',invoice_id:o.invoiceId||null,account_id:o.accountId||null,notes:o.notes||''})},
+    fromRow:r=>({id:r.id,customerId:r.party_id,date:r.pay_date,amount:Number(r.amount)||0,mode:r.mode,orderId:r.order_ref,invoiceId:r.invoice_id||'',accountId:r.account_id||'',notes:r.notes,createdAt:r.created_at,receiptNo:r.receipt_no||0,reference:r.reference||''}),
+    toRow:o=>({id:o.id,party_id:o.customerId,pay_date:o.date,amount:Number(o.amount)||0,mode:o.mode||'Cash',order_ref:o.orderId||'',invoice_id:o.invoiceId||null,account_id:o.accountId||null,notes:o.notes||'',reference:o.reference||''})},
   vtx:{table:'dieshop_vendor_txn',
     fromRow:r=>({id:r.id,customerId:r.party_id,kind:r.kind,date:r.txn_date,ref:r.ref||'',amount:Number(r.amount)||0,mode:r.mode,accountId:r.account_id||'',notes:r.notes,createdAt:r.created_at}),
     toRow:o=>({id:o.id,party_id:o.customerId,kind:o.kind,account_id:o.accountId||null,txn_date:o.date,ref:o.ref||'',amount:Number(o.amount)||0,mode:o.mode||'Cash',notes:o.notes||''})}
@@ -2006,62 +2007,86 @@ async function deleteDesign(id){
 }
 
 /* ===================== PAYMENTS ===================== */
-let paymentDate='', paymentSearch='', payFrom=todayISO(), payTo=todayISO();
+let paymentDate='', paymentSearch='', payFrom=todayISO(), payTo=todayISO(), payMode='', payAcc='', paySort='new';
+function rcptNo(p){return p.receiptNo?'RCPT-'+String(p.receiptNo).padStart(5,'0'):'RCPT-'+String(p.id||'').slice(0,6).toUpperCase();}
+function amtWords(n){
+  n=Math.round((Number(n)||0)*100)/100; const rs=Math.floor(n), ps=Math.round((n-rs)*100);
+  const a=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'], t=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+  const two=x=>x<20?a[x]:t[Math.floor(x/10)]+(x%10?' '+a[x%10]:'');
+  const three=x=>(x>=100?a[Math.floor(x/100)]+' Hundred'+(x%100?' ':''):'')+(x%100?two(x%100):'');
+  if(rs===0&&!ps) return 'Zero Rupees Only';
+  let w='',x=rs; const cr=Math.floor(x/1e7); x%=1e7; const lk=Math.floor(x/1e5); x%=1e5; const th=Math.floor(x/1e3); x%=1e3;
+  if(cr) w+=three(cr)+' Crore '; if(lk) w+=three(lk)+' Lakh '; if(th) w+=three(th)+' Thousand '; if(x) w+=three(x)+' ';
+  w=w.trim(); return (w?w+' Rupees':'')+(ps?(w?' and ':'')+two(ps)+' Paise':'')+' Only';
+}
+function payFiltered(){
+  const q=paymentSearch.trim().toLowerCase();
+  let list=PAYMENTS.filter(p=>{
+    const cust=CUSTOMERS.find(x=>x.id===p.customerId), inv=INVOICES.find(o=>o.id===p.invoiceId);
+    const text=((cust?cust.name:'')+' '+(p.mode||'')+' '+(p.reference||'')+' '+(p.notes||'')+' '+rcptNo(p)+' '+(inv?inv.invoiceNo:'')+' '+(p.amount||'')).toLowerCase();
+    return (!payFrom||(p.date||'')>=payFrom)&&(!payTo||(p.date||'')<=payTo)&&(!q||text.includes(q))&&(!payMode||p.mode===payMode)&&(!payAcc||p.accountId===payAcc);
+  });
+  const nm=p=>{const c=CUSTOMERS.find(x=>x.id===p.customerId);return c?c.name:'';};
+  const so={new:(a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||''),old:(a,b)=>(a.date||'').localeCompare(b.date||'')||(a.createdAt||'').localeCompare(b.createdAt||''),amt:(a,b)=>(Number(b.amount)||0)-(Number(a.amount)||0),name:(a,b)=>nm(a).localeCompare(nm(b))};
+  return list.sort(so[paySort]||so.new);
+}
 function renderPayments(){
   const el=document.getElementById('sec-payments');
   if(!READY){el.innerHTML=loadingBlock();return;}
-  let list=PAYMENTS.filter(p=>{
-    const cust=CUSTOMERS.find(x=>x.id===p.customerId);
-    const text=((cust?cust.name:'')+' '+(p.mode||'')).toLowerCase();
-    return (!payFrom||(p.date||'')>=payFrom) && (!payTo||(p.date||'')<=payTo) && (!paymentSearch||text.includes(paymentSearch.toLowerCase()));
-  }).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));
-  const totalAmt=list.reduce((s,p)=>s+(Number(p.amount)||0),0);
-
+  const list=payFiltered(), m=fmtMoney, tot=r2(list.reduce((s,p)=>s+(Number(p.amount)||0),0));
+  const adv=r2(list.filter(p=>!p.invoiceId).reduce((s,p)=>s+(Number(p.amount)||0),0));
+  const todayAmt=r2(PAYMENTS.filter(p=>p.date===todayISO()).reduce((s,p)=>s+(Number(p.amount)||0),0));
+  const byMode={}; list.forEach(p=>{const k=p.mode||'Other';byMode[k]=r2((byMode[k]||0)+(Number(p.amount)||0));});
+  const modeCol={Cash:'#237a4b','Bank Transfer':'#2f5870',UPI:'#7a5ea8',Cheque:'#d9a21b',Other:'#7a8793'};
+  const period=payFrom===payTo?(payFrom?fmtDate(payFrom):'All time'):((payFrom?fmtDateShort(payFrom):'Start')+' – '+(payTo?fmtDateShort(payTo):'Today'));
   el.innerHTML=`
-    <div class="section-head">
-      <div><div class="section-title">Payments</div><div class="section-sub">${fmtMoney(totalAmt)} ${payFrom||payTo?'received '+(payFrom===payTo?'on '+fmtDateShort(payFrom):'from '+(payFrom?fmtDateShort(payFrom):'start')+' to '+(payTo?fmtDateShort(payTo):'today')):'total received'}</div></div>
-      <button class="btn btn-primary" onclick="openPaymentForm()" ${!CUSTOMERS.length?'disabled title="Add a customer first"':''}>${ICON.plus} Log Payment</button>
+    <div class="rp-head"><div><div class="section-title">Payments</div><div class="section-sub">Receipt register · ${period}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" onclick="printPayments()">PDF / Print</button><button class="btn btn-ghost btn-sm" onclick="exportPayments()">Excel</button><button class="btn btn-primary" onclick="openPaymentForm()" ${!CUSTOMERS.length?'disabled title="Add a customer first"':''}>${ICON.plus} Log Payment</button></div></div>
+    <div class="rp-kpis">
+      <div class="rp-k g"><div class="v">${m(tot)}</div><div class="l">Total received</div><div class="s">${period}</div></div>
+      <div class="rp-k n"><div class="v">${list.length}</div><div class="l">Receipts</div><div class="s">Average ${m(list.length?r2(tot/list.length):0)}</div></div>
+      <div class="rp-k a"><div class="v">${m(adv)}</div><div class="l">Advance / on account</div><div class="s">Not linked to an invoice</div></div>
+      <div class="rp-k"><div class="v">${m(todayAmt)}</div><div class="l">Collected today</div><div class="s">${fmtDate(todayISO())}</div></div>
     </div>
+    ${tot>0?`<div class="rp-card"><h3>Received by mode</h3><div style="padding:14px"><div style="display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--surface-alt);margin-bottom:10px">${Object.entries(byMode).map(([k,v])=>`<div title="${esc(k)}: ${m(v)}" style="width:${v/tot*100}%;background:${modeCol[k]||'#7a8793'};min-width:3px"></div>`).join('')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${Object.entries(byMode).map(([k,v])=>`<button class="chip-btn" style="${payMode===k?'background:var(--steel);color:#fff':''}" onclick="payMode=payMode==='${esc(k)}'?'':'${esc(k)}';renderPayments()"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${modeCol[k]||'#7a8793'};margin-right:6px"></span>${esc(k)} · <b>${m(v)}</b> (${Math.round(v/tot*100)}%)</button>`).join('')}</div></div></div>`:''}
     <div class="toolbar">
       ${presetBar('payFrom','payTo','renderPayments')}
       <input class="date-filter" type="date" value="${payFrom}" onchange="payFrom=this.value;renderPayments()" aria-label="From date" title="From">
       <input class="date-filter" type="date" value="${payTo}" onchange="payTo=this.value;renderPayments()" aria-label="To date" title="To">
-      <input class="search-input" id="paymentSearchInput" placeholder="Search customer, mode..." value="${esc(paymentSearch)}" oninput="paymentSearch=this.value;rr(renderPayments)">
+      <input class="search-input" id="paymentSearchInput" placeholder="Search party, receipt no, reference, invoice, amount…" value="${esc(paymentSearch)}" oninput="paymentSearch=this.value;rr(renderPayments)">
     </div>
-    <div class="data-list" id="paymentsList"></div>
-  `;
-  const listEl=document.getElementById('paymentsList');
-  if(!CUSTOMERS.length){
-    listEl.innerHTML=`<div class="empty-state">${ICON.box}<div class="et">Add a customer first</div><div class="es">Payments are linked to a customer.</div></div>`;
-    return;
-  }
-  if(!list.length){
-    listEl.innerHTML=`<div class="empty-state">${ICON.box}<div class="et">No payments logged${payFrom||payTo?' for this period':''}</div><div class="es">Record who paid and how much.</div><button class="btn btn-primary" onclick="openPaymentForm()">${ICON.plus} Log Payment</button></div>`;
-    return;
-  }
-  listEl.innerHTML=list.map(p=>{
-    const cust=CUSTOMERS.find(x=>x.id===p.customerId);
-    const inv=INVOICES.find(o=>o.id===p.invoiceId);
-    return `
-    <div class="row-card">
-      <div class="row-top">
-        <div>
-          <div class="row-title">${esc(cust?cust.name:'Unknown customer')}</div>
-          <div class="row-sub">${esc(p.mode||'—')}${p.accountId?' → '+esc(accName(p.accountId)):''}${inv?' · '+esc(inv.invoiceNo):' · Advance'}</div>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <span class="plate green">${fmtMoney(p.amount)}</span>
-          <div class="row-actions">
-            <button class="icon-btn" aria-label="Edit payment" onclick="openPaymentForm('${p.id}')">${ICON.edit}</button>
-            <button class="icon-btn" aria-label="Delete payment" onclick="deletePayment('${p.id}')">${ICON.trash}</button>
-          </div>
-        </div>
-      </div>
-      <div class="row-meta"><span><b>Date:</b> ${fmtDate(p.date)}</span></div>
-      ${p.notes?`<div class="row-meta" style="margin-top:4px;">${esc(p.notes)}</div>`:''}
-      <div class="team-actions"><button class="btn btn-ghost btn-sm" onclick="printReceipt('${p.id}')">Receipt print / PDF</button></div>
-    </div>`;
-  }).join('');
+    <div class="rp-nav" style="margin-bottom:12px">
+      <select onchange="payMode=this.value;renderPayments()"><option value="">All modes</option>${PAY_MODES.map(x=>`<option ${x===payMode?'selected':''}>${x}</option>`).join('')}</select>
+      <select onchange="payAcc=this.value;renderPayments()"><option value="">All accounts</option>${ACCOUNTS.map(a=>`<option value="${a.id}" ${a.id===payAcc?'selected':''}>${esc(a.name)}</option>`).join('')}</select>
+      <select onchange="paySort=this.value;renderPayments()"><option value="new" ${paySort==='new'?'selected':''}>Newest first</option><option value="old" ${paySort==='old'?'selected':''}>Oldest first</option><option value="amt" ${paySort==='amt'?'selected':''}>Highest amount</option><option value="name" ${paySort==='name'?'selected':''}>Party A–Z</option></select>
+      ${(payMode||payAcc||paymentSearch)?`<button class="chip-btn" onclick="payMode='';payAcc='';paymentSearch='';renderPayments()">Clear filters ✕</button>`:''}</div>
+    <div id="paymentsList"></div>`;
+  const box=document.getElementById('paymentsList');
+  if(!CUSTOMERS.length){box.innerHTML=`<div class="empty-state">${ICON.box}<div class="et">Add a customer first</div><div class="es">Payments are linked to a customer.</div></div>`;return;}
+  if(!list.length){box.innerHTML=`<div class="empty-state">${ICON.box}<div class="et">No payments found${payFrom||payTo?' for this period':''}</div><div class="es">Record who paid and how much.</div><button class="btn btn-primary" onclick="openPaymentForm()">${ICON.plus} Log Payment</button></div>`;return;}
+  const row=p=>{const c=CUSTOMERS.find(x=>x.id===p.customerId), inv=INVOICES.find(o=>o.id===p.invoiceId), by=((META.payments||{})[p.id]||{}).by||'';
+    const modeP=`<span class="plate" style="background:${(modeCol[p.mode]||'#7a8793')}22;color:${modeCol[p.mode]||'#7a8793'}">${esc(p.mode||'—')}</span>`;
+    const act=`<button class="chip-btn" style="padding:6px 10px" title="Print receipt" onclick="printReceipt('${p.id}')">Receipt</button><button class="icon-btn" aria-label="Edit" onclick="openPaymentForm('${p.id}')">${ICON.edit}</button><button class="icon-btn" aria-label="Delete" onclick="deletePayment('${p.id}')">${ICON.trash}</button>`;
+    return {c,inv,by,modeP,act};};
+  box.innerHTML=`<div class="rp-card pay-tbl"><h3>Receipt register<span class="ct">${list.length}</span></h3><div class="rp-body rp-t"><table style="min-width:980px"><tr><th>Receipt no</th><th>Date</th><th>Party</th><th>Mode</th><th>Reference</th><th>Against</th><th>Account</th><th class="r">Amount</th><th>By</th><th></th></tr>
+    ${list.map(p=>{const {c,inv,by,modeP,act}=row(p);return `<tr><td><b>${rcptNo(p)}</b></td><td>${fmtDate(p.date)}</td><td><a href="#" onclick="event.preventDefault();${c?`openLedger('${c.id}')`:''}" style="color:var(--ink);font-weight:700;text-decoration:none">${esc(c?c.name:'Unknown')}</a>${p.notes?`<div class="row-sub" style="margin:0">${esc(p.notes)}</div>`:''}</td><td>${modeP}</td><td>${esc(p.reference||'')||'<span style="color:var(--ink-faint)">–</span>'}</td><td>${inv?esc(inv.invoiceNo):'<span class="plate amber">Advance</span>'}</td><td>${esc(accName(p.accountId))||'<span style="color:var(--ink-faint)">–</span>'}</td><td class="r"><b>${m(p.amount)}</b></td><td>${esc(by)}</td><td class="r" style="white-space:nowrap">${act}</td></tr>`;}).join('')}
+    <tr class="tot"><td colspan="7">Total (${list.length} receipts)</td><td class="r">${m(tot)}</td><td colspan="2"></td></tr></table></div></div>
+    <div class="pay-cards">${list.map(p=>{const {c,inv,by,modeP,act}=row(p);return `<div class="row-card"><div class="row-top"><div style="min-width:0"><div class="row-title">${esc(c?c.name:'Unknown')}</div><div class="row-sub">${rcptNo(p)} · ${fmtDate(p.date)}</div></div><span class="plate green">${m(p.amount)}</span></div>
+      <div class="row-meta">${modeP}<span>${inv?esc(inv.invoiceNo):'Advance'}</span>${p.reference?`<span>Ref: ${esc(p.reference)}</span>`:''}${p.accountId?`<span>${esc(accName(p.accountId))}</span>`:''}${by?`<span>by ${esc(by)}</span>`:''}</div>${p.notes?`<div class="row-sub">${esc(p.notes)}</div>`:''}
+      <div class="row-actions" style="justify-content:flex-end;margin-top:6px">${act}</div></div>`;}).join('')}<div class="row-sub" style="text-align:center"><b>Total ${m(tot)}</b></div></div>`;
+}
+function payRows(){const list=payFiltered(),m=fmtMoney;return {list,head:['Receipt no','Date','Party','Mode','Reference','Against','Account','Amount'],rows:list.map(p=>{const c=CUSTOMERS.find(x=>x.id===p.customerId),inv=INVOICES.find(o=>o.id===p.invoiceId);return [rcptNo(p),fmtDate(p.date),c?c.name:'Unknown',p.mode||'',p.reference||'',inv?inv.invoiceNo:'Advance',accName(p.accountId),m(p.amount)];}),foot:['Total','','','','','','',m(r2(list.reduce((s,p)=>s+(Number(p.amount)||0),0)))]};}
+function printPayments(){
+  const {list,head,rows,foot}=payRows(), n=SETTINGS.business_name||'Die Shop', byMode={}; list.forEach(p=>{const k=p.mode||'Other';byMode[k]=r2((byMode[k]||0)+(Number(p.amount)||0));});
+  const per=payFrom===payTo?fmtDate(payFrom):(payFrom?fmtDate(payFrom):'Start')+' to '+(payTo?fmtDate(payTo):'Today');
+  printDoc('DieShop Payment Register',`<div class="top"><div><h1>${esc(n)}</h1><div class="muted">PAYMENT / RECEIPT REGISTER</div></div><div class="r"><h2 style="font-size:16px;letter-spacing:.04em;">${per}</h2><div class="muted">${list.length} receipts · ${foot[7]}</div></div></div>`+repTable(head,rows,[7],foot)+`<div style="margin-top:10px">${Object.entries(byMode).map(([k,v])=>`<b>${esc(k)}:</b> ${fmtMoney(v)}`).join(' &nbsp;·&nbsp; ')}</div><div class="foot">Generated: ${new Date().toLocaleString('en-IN')}</div>`);
+}
+function exportPayments(){
+  const {head,rows,foot}=payRows(), nm='DieShop-Payments-'+todayISO();
+  if(typeof XLSX!=='undefined'){const ws=XLSX.utils.aoa_to_sheet([head,...rows,foot]);ws['!cols']=head.map((_,i)=>({wch:i===2?30:16}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Payments');XLSX.writeFile(wb,nm+'.xlsx');return;}
+  const csv='﻿'+[head,...rows,foot].map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=nm+'.csv';a.click();showToast('Downloaded as CSV.');
 }
 function openPaymentForm(id,pre){
   if(!CUSTOMERS.length){showToast('Add a customer first.',true);return;}
@@ -2073,17 +2098,27 @@ function openPaymentForm(id,pre){
       <div class="field"><label for="f_date">Date</label><input id="f_date" type="date" value="${editing?editing.date:todayISO()}"></div>
       <div class="field"><label for="f_amount">Amount (₹) *</label><input id="f_amount" type="number" inputmode="decimal" min="0" value="${editing?editing.amount:(pre.amount||'')}"></div>
     </div>
-    <div class="field"><label for="f_customerId">Customer * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ New party</a></label><select id="f_customerId" onchange="fillPayInvoices()">${PICK().map(c=>`<option value="${c.id}" ${(editing?editing.customerId:pre.customerId)===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label for="f_customerId">Customer * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ New party</a></label><select id="f_customerId" onchange="fillPayInvoices();payPartyInfo()">${PICK().map(c=>`<option value="${c.id}" ${(editing?editing.customerId:pre.customerId)===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
     <div class="field-row">
       <div class="field"><label for="f_mode">Mode</label><select id="f_mode">${PAY_MODES.map(m=>`<option value="${m}" ${editing&&editing.mode===m?'selected':''}>${m}</option>`).join('')}</select></div>
       <div class="field"><label for="f_invoiceId">Invoice (optional)</label><select id="f_invoiceId"></select></div>
     </div>
+    <div class="field"><label for="f_reference">Reference no. (UPI / UTR / cheque no.)</label><input id="f_reference" value="${esc(editing?editing.reference:'')}" placeholder="Optional"></div>
     ${accSelect('f_account',editing?editing.accountId:defAcc(),'Which account received the money')}
     <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes">${esc(editing?.notes)}</textarea></div>
+    <div id="payInfo" class="rp-mini" style="margin:10px 0"></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="f_printAfter" style="width:auto"> Print receipt after saving</label>
   `;
   document.getElementById('modalSaveBtn').onclick=()=>savePayment(id);
   openModal();
+  payPartyInfo();
   fillPayInvoices(editing?editing.invoiceId:(pre.invoiceId||''));
+}
+function payPartyInfo(){
+  const el=document.getElementById('payInfo'),sel=document.getElementById('f_customerId'); if(!el||!sel) return;
+  const c=CUSTOMERS.find(x=>x.id===sel.value); if(!c){el.innerHTML='';return;}
+  const b=partyBalance(c), last=PAYMENTS.filter(p=>p.customerId===c.id).sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];
+  el.innerHTML=`<div><b style="color:${b>0?'#c0392b':'#237a4b'}">${fmtMoney(Math.abs(b))}</b><span>${b>=0?'Outstanding now':'Advance with us'}</span></div><div><b>${last?fmtMoney(last.amount):'–'}</b><span>${last?'Last payment · '+fmtDateShort(last.date):'No payment yet'}</span></div>`;
 }
 function fillPayInvoices(sel){
   const cid=document.getElementById('f_customerId').value, el=document.getElementById('f_invoiceId'); if(!el) return;
@@ -2104,9 +2139,12 @@ async function savePayment(id){
     orderId:editing?editing.orderId:'',
     invoiceId:document.getElementById('f_invoiceId').value||'',
     accountId:(document.getElementById('f_account')||{}).value||'',
+    reference:(document.getElementById('f_reference')||{}).value.trim(),
+    receiptNo:editing?editing.receiptNo:0,
     notes:document.getElementById('f_notes').value.trim(),
     createdAt:editing?editing.createdAt:new Date().toISOString(),
   };
+  const printAfter=!!(document.getElementById('f_printAfter')||{}).checked;
   let extra=0;
   if(obj.invoiceId){
     const inv=INVOICES.find(i=>i.id===obj.invoiceId);
@@ -2126,7 +2164,7 @@ async function savePayment(id){
   if(idx>-1) PAYMENTS[idx]=obj; else PAYMENTS.push(obj);
   if(extra>0) PAYMENTS.push(Object.assign({},obj,{id:crypto.randomUUID(),invoiceId:'',amount:extra,notes:((obj.notes||'')+' (advance, exceeds invoice)').trim()}));
   const ok=await setList('dieshop:payments',PAYMENTS);
-  if(ok){closeModal();showToast(id?'Payment updated.':'Payment logged.');renderAll();}
+  if(ok){closeModal();showToast(id?'Payment updated.':'Payment logged.');renderAll();if(printAfter){try{await fetchCol('payments');}catch(e){}const saved=PAYMENTS.find(x=>x.id===obj.id);if(saved)printReceipt(saved.id);}}
 }
 async function deletePayment(id){
   if(!confirm('Delete this payment record?'))return;
@@ -2848,19 +2886,22 @@ function printInvoice(id){
 }
 function printReceipt(pid){
   const p=PAYMENTS.find(x=>x.id===pid); if(!p) return;
-  const c=CUSTOMERS.find(x=>x.id===p.customerId), inv=INVOICES.find(x=>x.id===p.invoiceId);
-  printDoc('Receipt',`
-    ${bizHead('PAYMENT RECEIPT',`<div><b>RCPT-${esc(p.id.slice(0,6).toUpperCase())}</b></div><div class="muted">Date: ${fmtDate(p.date)}</div>`)}
-    <div class="muted" style="margin-bottom:2px;">Received from</div>${partyBlock(c)}
+  const c=CUSTOMERS.find(x=>x.id===p.customerId), inv=INVOICES.find(x=>x.id===p.invoiceId), acc=accName(p.accountId);
+  printDoc('Receipt '+rcptNo(p),`
+    ${bizHead('PAYMENT RECEIPT',`<div><b>${rcptNo(p)}</b></div><div class="muted">Date: ${fmtDate(p.date)}</div>`)}
+    <div class="cols"><div class="box"><div class="lab">Received from</div>${partyBlock(c)}</div>
+      <div class="box" style="text-align:right"><div class="lab">Amount received</div><div style="font-size:26px;font-weight:800;color:#1f2a44">${fmtMoney(p.amount)}</div></div></div>
+    <div class="box" style="margin-bottom:12px"><div class="lab">Amount in words</div><b>${amtWords(p.amount)}</b></div>
     <table><tbody>
-      <tr><td>Amount received</td><td class="r"><b>${fmtMoney(p.amount)}</b></td></tr>
-      <tr><td>Mode</td><td class="r">${esc(p.mode||'')}</td></tr>
-      <tr><td>Against</td><td class="r">${inv?esc(inv.invoiceNo):'Advance / on account'}</td></tr>
+      <tr><td>Payment mode</td><td class="r">${esc(p.mode||'')}${acc?' → '+esc(acc):''}</td></tr>
+      ${p.reference?`<tr><td>Reference no.</td><td class="r">${esc(p.reference)}</td></tr>`:''}
+      <tr><td>Against</td><td class="r">${inv?esc(inv.invoiceNo)+' ('+fmtDate(inv.date)+')':'Advance / on account'}</td></tr>
       ${inv?`<tr><td>Invoice balance now</td><td class="r">${fmtMoney(invDue(inv))}</td></tr>`:''}
-      ${c?`<tr><td>Party outstanding now</td><td class="r">${fmtMoney(partyBalance(c))}</td></tr>`:''}
+      ${c?`<tr><td><b>Party outstanding now</b></td><td class="r"><b>${partyBalance(c)>=0?fmtMoney(partyBalance(c)):fmtMoney(-partyBalance(c))+' (advance)'}</b></td></tr>`:''}
     </tbody></table>
-    ${p.notes?`<div><b>Notes:</b> ${esc(p.notes)}</div>`:''}
-    <div class="foot">Thank you. This is a computer generated receipt.</div>`);
+    ${p.notes?`<div style="margin-top:8px"><b>Notes:</b> ${esc(p.notes)}</div>`:''}
+    <div style="display:flex;justify-content:space-between;margin-top:56px;font-size:12px;color:#5b6475"><div style="border-top:1px solid #999;padding-top:4px;min-width:150px;text-align:center">Receiver's signature</div><div style="border-top:1px solid #999;padding-top:4px;min-width:170px;text-align:center">Authorised signatory</div></div>
+    <div class="foot">Thank you for your payment. This is a computer generated receipt.</div>`);
 }
 function printStatement(cid){
   const c=CUSTOMERS.find(x=>x.id===cid); if(!c) return;
@@ -4082,7 +4123,7 @@ async function restoreDeleted(id){
   if(!confirm('Restore this entry back to the list?')) return;
   const {error}=await sb.from('dieshop_records').insert({collection:r._raw.collection,id:r._raw.id,data:r._raw.data});
   if(error){showToast(/duplicate/i.test(error.message)?'Already restored.':error.message,true);return;}
-  showToast('Entry restored.'); try{await fetchCol(r._raw.collection==='dies'?'dieshop:dies':'dieshop:cutting');}catch(e){} renderAll();
+  showToast('Entry restored.'); try{await fetchCol(r._raw.collection);}catch(e){} renderAll();
 }
 
 /* ===================== TEAM (owner only) ===================== */
@@ -4352,7 +4393,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-13-f';
+const BUILD='2026-12-13-g';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
