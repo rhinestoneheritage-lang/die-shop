@@ -218,6 +218,27 @@
   .search-input{flex:1;min-width:140px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);font-size:16px;background:var(--surface);color:var(--ink);}
   .search-input:focus{outline:none;border-color:var(--accent);}
   select.filter-select, input.date-filter{padding:10px 10px;border:1px solid var(--border);border-radius:var(--radius);font-size:16px;background:var(--surface);color:var(--ink);}
+  .rp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px;}
+  .rp-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:8px;}
+  .rp-nav .nb{width:36px;height:36px;border-radius:8px;border:1px solid var(--border);background:var(--surface-alt);font-size:18px;font-weight:700;cursor:pointer;color:var(--ink);}
+  .rp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px;}
+  .rp-k{border-radius:12px;padding:14px 16px;background:var(--surface);border:1px solid var(--border);border-left:5px solid var(--steel);min-width:0;}
+  .rp-k .v{font-size:23px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1;word-break:break-word;}
+  .rp-k .l{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-soft);font-weight:700;margin-top:6px;}
+  .rp-k .s{font-size:11.5px;color:var(--ink-faint);margin-top:2px;}
+  .rp-k.g{border-left-color:var(--green)} .rp-k.a{border-left-color:var(--accent)} .rp-k.n{border-left-color:var(--ink)}
+  .rp-mini{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px;}
+  .rp-mini div{background:var(--surface-alt);border:1px solid var(--border);border-radius:10px;padding:9px 11px;}
+  .rp-mini b{display:block;font-size:18px;font-variant-numeric:tabular-nums;} .rp-mini span{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);font-weight:600;}
+  .rp-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;margin-bottom:12px;overflow:hidden;box-shadow:var(--shadow-sm);}
+  .rp-card>h3{margin:0;padding:11px 14px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;background:var(--surface-alt);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;}
+  .rp-card>h3 .ct{font-size:11px;background:var(--steel-bg);color:var(--steel);border-radius:20px;padding:2px 9px;font-weight:700;letter-spacing:0;}
+  .rp-card .rp-body{padding:0;overflow-x:auto;}
+  .rp-t table{width:100%;border-collapse:collapse;font-size:13px;} .rp-t th{background:transparent;text-align:left;padding:8px 14px;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);border-bottom:1px solid var(--border);}
+  .rp-t td{padding:9px 14px;border-bottom:1px solid var(--border);} .rp-t tr:nth-child(even) td{background:var(--surface-alt);} .rp-t .r{text-align:right;font-variant-numeric:tabular-nums;} .rp-t .muted{color:var(--ink-faint);text-align:center;padding:14px;}
+  .rp-t tr.tot td{font-weight:800;background:var(--steel-bg);border-bottom:0;}
+  .rp-flow{padding:14px;display:grid;gap:9px;} .rp-flow .fr{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:center;font-size:13px;} .rp-flow .bar{height:10px;border-radius:6px;background:var(--surface-alt);overflow:hidden;} .rp-flow .bar i{display:block;height:100%;border-radius:6px;}
+  .rp-item{display:flex;gap:10px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--border);}
   .chip-btn{padding:9px 12px;border-radius:var(--radius);border:1px solid var(--border);background:var(--surface);font-size:12.5px;font-weight:600;cursor:pointer;color:var(--ink-soft);white-space:nowrap;}
   .chip-btn.on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent-dark);}
 
@@ -3171,15 +3192,21 @@ function dayReport(d){
   const pendingParties=PICK().map(c=>({name:c.name,bal:partyBalance(c)})).filter(x=>x.bal>0.004).sort((a,b)=>b.bal-a.bal);
   return {d,cutLog,designLog,diesLog,diesMade,cutLogQty,designLogQty,jobs,T,byParty,byOp,delivered,invs,billed,pays,collected,modes,exps,expTotal,pendingJobs,pendingParties,pendingTotal:r2(pendingParties.reduce((s,x)=>s+x.bal,0))};
 }
-function repTable(head,rows,right){return `<table><tr>${head.map((x,i)=>`<th class="${right.includes(i)?'r':''}">${esc(x)}</th>`).join('')}</tr>${rows.length?rows.map(r=>`<tr>${r.map((x,i)=>`<td class="${right.includes(i)?'r':''}">${esc(String(x))}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${head.length}" class="muted">Nothing</td></tr>`}</table>`;}
+function repTable(head,rows,right,foot){return `<table><tr>${head.map((x,i)=>`<th class="${right.includes(i)?'r':''}">${esc(x)}</th>`).join('')}</tr>${rows.length?rows.map(r=>`<tr>${r.map((x,i)=>`<td class="${right.includes(i)?'r':''}">${esc(String(x))}</td>`).join('')}</tr>`).join('')+(foot?`<tr class="tot">${foot.map((x,i)=>`<td class="${right.includes(i)?'r':''}">${esc(String(x))}</td>`).join('')}</tr>`:''):`<tr><td colspan="${head.length}" class="muted">Nothing recorded</td></tr>`}</table>`;}
 function repSections(R){
+  const S=repSections0(R), m=fmtMoney, T=R.T;
+  const F={'Party-wise production':['Total',R.jobs.length,T.dies,m(T.design),m(T.cut),m(T.total)],'Operator-wise production':['Total',R.jobs.length,T.dies,m(T.design),m(T.cut),m(T.total)],'Die photos logged today':['Total','','','','',R.diesMade],'Today Work (today)':['Total','','','',R.cutLogQty],'Designs (today)':['Total','','',R.designLogQty],'Jobs':['Total','','','',m(T.total)],'Invoices':['Total','',m(R.billed)],'Collections':['Total','',m(R.collected)],'Expenses':['Total','','',m(R.expTotal)],'Pending balances (party)':['Total',m(R.pendingTotal)]};
+  S.forEach(s=>{if(F[s.t]&&s.rows.length) s.foot=F[s.t];});
+  return S;
+}
+function repSections0(R){
   const m=fmtMoney;
   const grpRows=(g)=>g.map(x=>[x.name,x.jobs,x.dies,m(x.design),m(x.cut),m(x.total)]);
   return [
-    {t:'Summary',head:['Item','Value'],rows:[['Jobs created',R.jobs.length],['Dies made (Dies tab)',R.diesMade],['Dies cut (Today Work)',R.cutLogQty],['Designs made (Designs tab)',R.designLogQty],['Dies (qty)',R.T.dies],['Designing income',m(R.T.design)],['Cutting income',m(R.T.cut)],['Other charges',m(R.T.other)],['Job value (total)',m(R.T.total)],['Delivered (status changed today)',R.delivered.length],['Invoices issued',R.invs.length+' · '+m(R.billed)],['Collection (payments received)',m(R.collected)],['Expenses',m(R.expTotal)],['Collection − Expenses',m(r2(R.collected-R.expTotal))],['Pending jobs (now)',R.pendingJobs.length],['Party pending balance (now)',m(R.pendingTotal)]],right:[1]},
+    {t:'Summary',head:['Item','Value'],rows:[['Jobs created',R.jobs.length],['Die photos logged',R.diesMade],['Dies cut (Today Work)',R.cutLogQty],['Designs made',R.designLogQty],['Dies (qty)',R.T.dies],['Designing income',m(R.T.design)],['Cutting income',m(R.T.cut)],['Other charges',m(R.T.other)],['Job value (total)',m(R.T.total)],['Delivered (status changed today)',R.delivered.length],['Invoices issued',R.invs.length+' · '+m(R.billed)],['Collection (payments received)',m(R.collected)],['Expenses',m(R.expTotal)],['Collection − Expenses',m(r2(R.collected-R.expTotal))],['Pending jobs (now)',R.pendingJobs.length],['Party pending balance (now)',m(R.pendingTotal)]],right:[1]},
     {t:'Party-wise production',head:['Party','Jobs','Dies','Designing','Cutting','Total'],rows:grpRows(R.byParty),right:[1,2,3,4,5]},
     {t:'Operator-wise production',head:['Operator','Jobs','Dies','Designing','Cutting','Total'],rows:grpRows(R.byOp),right:[1,2,3,4,5]},
-    {t:'Dies made today (Dies tab)',head:['Die no','Name','Party','Type','Colour','Qty'],rows:R.diesLog.map(x=>[x.dieNo,x.name,x.customerId?partyName(x.customerId):'—',x.prodType||'—',x.colour||'—',x.qty||1]),right:[5]},
+    {t:'Die photos logged today',head:['Die no','Name','Party','Type','Colour','Qty'],rows:R.diesLog.map(x=>[x.dieNo,x.name,x.customerId?partyName(x.customerId):'—',x.prodType||'—',x.colour||'—',x.qty||1]),right:[5]},
     {t:'Today Work (today)',head:['Die','Party','Type','Colour','Qty'],rows:R.cutLog.map(c=>{const dd=DIES.find(x=>x.id===c.dieId);return [dd?dd.dieNo:'—',partyName(c.customerId),c.cutType||'—',c.colour||'—',c.qty];}),right:[4]},
     {t:'Designs (today)',head:['Design','Designer','Party','Qty'],rows:R.designLog.map(x=>[x.designName,x.designerName||'—',partyName(x.customerId),x.qty||1]),right:[3]},
     {t:'Jobs',head:['Job','Party','Operator','Status','Value'],rows:R.jobs.map(j=>[j.jobNo,partyName(j.customerId),j.operator||'—',j.status,m(jobTotals(j).all)]),right:[4]},
@@ -3192,34 +3219,60 @@ function repSections(R){
 }
 function hisabItems(R){const out=[];R.jobs.forEach(j=>j.items.forEach(it=>{out.push({jobNo:j.jobNo,party:partyName(j.customerId),design:it.designName,size:it.dieSize,qty:it.qty,price:(Number(it.designingCharge)||0)+(Number(it.cuttingCharge)||0)+(Number(it.otherCharge)||0),path:(it.images[0]||{}).path||''});}));return out;}
 function hisabSummary(R){const kaam=R.T.total,mila=R.collected,kharcha=R.expTotal;return {kaam,mila,kharcha,baaki:r2(kaam-mila),bachat:r2(mila-kharcha)};}
+function shiftRep(n){const d=new Date(repDate+'T00:00:00');d.setDate(d.getDate()+n);repDate=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());renderReports();}
+function repYesterday(){const d=new Date();d.setDate(d.getDate()-1);repDate=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());renderReports();}
+function repKpiData(R){
+  const hs=hisabSummary(R), cut=R.T.dies+R.cutLogQty;
+  return {hs,cut,net:hs.bachat};
+}
 function renderReports(){
   const el=document.getElementById('sec-reports');
   if(!READY){el.innerHTML=loadingBlock();return;}
-  const R=dayReport(repDate), S=repSections(R);
+  const R=dayReport(repDate), S=repSections(R), K=repKpiData(R), m=fmtMoney, hs=K.hs;
+  const dayName=new Date(repDate+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+  const mx=Math.max(1,hs.kaam,R.billed,hs.mila,hs.kharcha);
+  const fr=(lbl,v,col)=>`<div class="fr"><span>${lbl}</span><div class="bar"><i style="width:${Math.max(v>0?3:0,Math.round(v/mx*100))}%;background:${col}"></i></div><b>${m(v)}</b></div>`;
+  const modes=Object.keys(R.modes);
+  const cutPhotos=R.cutLog.filter(c=>c.photo);
+  const card=(s)=>`<div class="rp-card"><h3>${esc(s.t)}<span class="ct">${s.rows.length}</span></h3><div class="rp-body rp-t">${repTable(s.head,s.rows,s.right,s.foot)}</div></div>`;
+  const byT=t=>S.find(s=>s.t===t);
   el.innerHTML=`
-    <div class="section-head"><div><div class="section-title">Daily Report</div><div class="section-sub">${fmtDate(repDate)}</div></div>
+    <div class="rp-head"><div><div class="section-title">Daily Report</div><div class="section-sub">${esc(SETTINGS.business_name||'Die Shop')} · ${dayName}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-ghost btn-sm" onclick="printReport()">PDF / Print</button><button class="btn btn-primary btn-sm" onclick="exportReportXlsx()">Excel</button></div></div>
-    <div class="toolbar"><input class="date-filter" type="date" value="${repDate}" onchange="repDate=this.value||todayISO();renderReports()" aria-label="Date"><button class="chip-btn" onclick="repDate=todayISO();renderReports()">Today</button></div>
-    <div class="plate-grid" style="margin-bottom:14px;">
-      <div class="stat-plate"><div class="num">${R.jobs.length}</div><div class="lbl">Jobs</div></div>
-      <div class="stat-plate"><div class="num">${R.diesMade}</div><div class="lbl">Dies made</div></div>
-      <div class="stat-plate"><div class="num">${fmtMoney(R.T.design)}</div><div class="lbl">Designing</div></div>
-      <div class="stat-plate"><div class="num">${fmtMoney(R.T.cut)}</div><div class="lbl">Cutting</div></div>
-      <div class="stat-plate"><div class="num">${fmtMoney(R.collected)}</div><div class="lbl">Collection</div></div>
-      <div class="stat-plate"><div class="num">${fmtMoney(R.expTotal)}</div><div class="lbl">Expenses</div></div>
+    <div class="rp-nav"><button class="nb" onclick="shiftRep(-1)" aria-label="Previous day">‹</button><input class="date-filter" type="date" value="${repDate}" onchange="repDate=this.value||todayISO();renderReports()" aria-label="Date"><button class="nb" onclick="shiftRep(1)" aria-label="Next day">›</button>
+      <button class="chip-btn" onclick="repDate=todayISO();renderReports()">Today</button><button class="chip-btn" onclick="repYesterday()">Yesterday</button></div>
+    <div class="rp-kpis">
+      <div class="rp-k n"><div class="v">${m(hs.kaam)}</div><div class="l">Work value</div><div class="s">${R.jobs.length} job${R.jobs.length===1?'':'s'}</div></div>
+      <div class="rp-k g"><div class="v">${m(hs.mila)}</div><div class="l">Money received</div><div class="s">${R.pays.length} payment${R.pays.length===1?'':'s'}</div></div>
+      <div class="rp-k a"><div class="v">${m(hs.kharcha)}</div><div class="l">Expenses</div><div class="s">${R.exps.length} entr${R.exps.length===1?'y':'ies'}</div></div>
+      <div class="rp-k ${hs.bachat>=0?'g':'a'}"><div class="v">${m(hs.bachat)}</div><div class="l">Net cash (received − expenses)</div></div>
     </div>
-    ${(()=>{const hs=hisabSummary(R),it=hisabItems(R);return `<div class="card" style="margin-bottom:12px;"><h3>Today's summary</h3>
-      <div class="row-meta" style="flex-direction:column;gap:4px;margin:0 0 10px;"><span><b>Dies cut:</b> ${R.T.dies+R.cutLogQty} (jobs ${R.T.dies} + today work ${R.cutLogQty})</span><span><b>Designs bane:</b> ${R.designLogQty}</span><span><b>Total work:</b> ${fmtMoney(hs.kaam)}</span><span><b>Money received:</b> ${fmtMoney(hs.mila)}</span><span><b>Expenses:</b> ${fmtMoney(hs.kharcha)}</span><span><b>Work not yet paid (work − received):</b> ${fmtMoney(hs.baaki)}</span><span><b>Net (received − expenses):</b> ${fmtMoney(hs.bachat)}</span><span><b>Total party balances:</b> ${fmtMoney(R.pendingTotal)}</span></div>
-      ${it.length?it.map(x=>`<div class="row-card" style="display:flex;gap:10px;align-items:center;">${x.path?`<img class="thumb" data-path="${esc(x.path)}" alt="">`:''}<div style="min-width:0;flex:1;"><div class="row-title">${esc(x.design)}${x.size?' · '+esc(x.size):''}</div><div class="row-sub">${esc(x.party)} · ${esc(x.jobNo)} · ${x.qty} pcs</div></div><span class="plate steel">${fmtMoney(x.price)}</span></div>`).join(''):'<div class="empty-mini">No dies cut today.</div>'}</div>`;})()}
-    ${S.slice(1).map(s=>`<div class="card" style="margin-bottom:12px;overflow-x:auto;"><h3>${esc(s.t)}</h3><div class="rep-t">${repTable(s.head,s.rows,s.right)}</div></div>`).join('')}`;
+    <div class="rp-mini">
+      <div><b>${K.cut}</b><span>Dies cut</span></div><div><b>${R.designLogQty}</b><span>Designs made</span></div><div><b>${R.invs.length}</b><span>Invoices</span></div><div><b>${R.delivered.length}</b><span>Delivered</span></div><div><b>${R.pendingJobs.length}</b><span>Pending jobs</span></div><div><b>${m(R.pendingTotal)}</b><span>Party balances</span></div>
+    </div>
+    <div class="rp-card"><h3>Money flow</h3><div class="rp-flow">
+      ${fr('Work value',hs.kaam,'var(--steel)')}${fr('Billed (invoices)',R.billed,'#7a5ea8')}${fr('Received',hs.mila,'var(--green)')}${fr('Expenses',hs.kharcha,'var(--accent)')}
+      ${modes.length?`<div style="font-size:12px;color:var(--ink-soft)">Received by mode: ${modes.map(k=>`<b>${esc(k)}</b> ${m(R.modes[k])}`).join(' · ')}</div>`:''}
+      <div style="font-size:12px;color:var(--ink-soft)">${hs.baaki>=0?`Work not yet paid today: <b>${m(hs.baaki)}</b>`:`Received more than today's work: <b>${m(-hs.baaki)}</b> (old dues)`} · Designing ${m(R.T.design)} · Cutting ${m(R.T.cut)} · Other ${m(R.T.other)}</div></div></div>
+    ${cutPhotos.length?`<div class="rp-card"><h3>Today Work photos<span class="ct">${cutPhotos.length}</span></h3>${cutPhotos.map(c=>`<div class="rp-item"><img class="thumb" data-path="${esc(c.photo)}" alt="" onclick="openImgViewer('${esc(c.photo)}')"><div style="min-width:0;flex:1"><div class="row-title">${esc(c.cutType||'Cutting')} · ${esc(c.colour||'')}</div><div class="row-sub">${esc(partyName(c.customerId))}</div></div><span class="plate steel">${c.qty} pcs</span></div>`).join('')}</div>`:''}
+    ${(()=>{const it=hisabItems(R);return it.length?`<div class="rp-card"><h3>Job items today<span class="ct">${it.length}</span></h3>${it.map(x=>`<div class="rp-item">${x.path?`<img class="thumb" data-path="${esc(x.path)}" alt="">`:''}<div style="min-width:0;flex:1;"><div class="row-title">${esc(x.design)}${x.size?' · '+esc(x.size):''}</div><div class="row-sub">${esc(x.party)} · ${esc(x.jobNo)} · ${x.qty} pcs</div></div><span class="plate steel">${m(x.price)}</span></div>`).join('')}</div>`:'';})()}
+    ${S.slice(1).filter(s=>s.rows.length||['Collections','Expenses'].includes(s.t)).map(card).join('')}
+    ${(()=>{const e=S.slice(1).filter(s=>!s.rows.length&&!['Collections','Expenses'].includes(s.t)).map(s=>s.t);return e.length?`<div class="row-sub" style="text-align:center;margin:8px 0 18px">Nothing recorded: ${e.map(esc).join(' · ')}</div>`:'';})()}`;
+  hydrateImages();
 }
 async function printReport(){
-  const R=dayReport(repDate), S=repSections(R), hs=hisabSummary(R), hi=hisabItems(R);
-  try{await ensureUrls(hi.map(x=>x.path).filter(Boolean));}catch(e){}
-  const hisab=`<h2 style="margin-top:6px;">Today's summary</h2><table><tr><td>Dies cut (jobs ${R.T.dies} + today work ${R.cutLogQty})</td><td class="r"><b>${R.T.dies+R.cutLogQty}</b></td></tr><tr><td>Designs made</td><td class="r"><b>${R.designLogQty}</b></td></tr><tr><td>Total work</td><td class="r"><b>${fmtMoney(hs.kaam)}</b></td></tr><tr><td>Money received</td><td class="r"><b>${fmtMoney(hs.mila)}</b></td></tr><tr><td>Expenses</td><td class="r"><b>${fmtMoney(hs.kharcha)}</b></td></tr><tr><td>Work not yet paid</td><td class="r"><b>${fmtMoney(hs.baaki)}</b></td></tr><tr><td>Net (received − expenses)</td><td class="r"><b>${fmtMoney(hs.bachat)}</b></td></tr><tr><td>Total party balances</td><td class="r"><b>${fmtMoney(R.pendingTotal)}</b></td></tr></table>
-  <h2 style="margin-top:14px;">Dies cut today</h2><table><tr><th>Photo</th><th>Die / Party</th><th class="r">Price</th></tr>${hi.map(x=>{const c=x.path&&IMGURL[x.path];return `<tr><td style="width:84px;">${c?`<img src="${c.url}" style="width:76px;height:76px;object-fit:cover;border:1px solid #ccc;">`:''}</td><td><b>${esc(x.design)}</b>${x.size?' · '+esc(x.size):''}<br>${esc(x.party)} · ${esc(x.jobNo)} · ${x.qty} pcs</td><td class="r">${fmtMoney(x.price)}</td></tr>`;}).join('')||'<tr><td colspan="3" class="muted">Nothing</td></tr>'}</table>`;
+  const R=dayReport(repDate), S=repSections(R), K=repKpiData(R), hs=K.hs, hi=hisabItems(R), m=fmtMoney;
+  const cutPh=R.cutLog.filter(c=>c.photo);
+  try{await ensureUrls([...hi.map(x=>x.path),...cutPh.map(c=>c.photo)].filter(Boolean));}catch(e){}
+  const kp=(l,v,col)=>`<td style="width:25%;padding:0 4px 0 0;"><div style="border:1px solid #d9dde6;border-top:4px solid ${col};border-radius:6px;padding:9px 11px;"><div style="font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#8a93a6;font-weight:700;">${l}</div><div style="font-size:19px;font-weight:800;margin-top:3px;">${v}</div></div></td>`;
+  const kpis=`<table style="width:100%;border-collapse:separate;margin:0 0 10px;"><tr>${kp('Work value',m(hs.kaam),'#2f5870')}${kp('Received',m(hs.mila),'#237a4b')}${kp('Expenses',m(hs.kharcha),'#c9531a')}${kp('Net cash',m(hs.bachat),hs.bachat>=0?'#237a4b':'#c9531a')}</tr></table>
+  <table style="width:100%;margin-bottom:6px;"><tr><td>Dies cut: <b>${K.cut}</b></td><td>Designs: <b>${R.designLogQty}</b></td><td>Invoices: <b>${R.invs.length}</b> (${m(R.billed)})</td><td>Delivered: <b>${R.delivered.length}</b></td><td>Pending jobs: <b>${R.pendingJobs.length}</b></td><td>Party balances: <b>${m(R.pendingTotal)}</b></td></tr></table>`;
+  const photos=(cutPh.length?`<h2 style="font-size:14px;letter-spacing:.06em;margin-top:14px;">Today Work photos</h2><table><tr><th>Photo</th><th>Work</th><th class="r">Qty</th></tr>${cutPh.map(c=>{const u=IMGURL[c.photo];return `<tr><td style="width:84px;">${u?`<img src="${u.url}" style="width:76px;height:76px;object-fit:cover;border:1px solid #ccc;">`:''}</td><td><b>${esc(c.cutType||'Cutting')}</b> ${esc(c.colour||'')}<br>${esc(partyName(c.customerId))}</td><td class="r">${c.qty}</td></tr>`;}).join('')}</table>`:'')+
+  (hi.length?`<h2 style="font-size:14px;letter-spacing:.06em;margin-top:14px;">Job items today</h2><table><tr><th>Photo</th><th>Design / Party</th><th class="r">Price</th></tr>${hi.map(x=>{const c=x.path&&IMGURL[x.path];return `<tr><td style="width:84px;">${c?`<img src="${c.url}" style="width:76px;height:76px;object-fit:cover;border:1px solid #ccc;">`:''}</td><td><b>${esc(x.design)}</b>${x.size?' · '+esc(x.size):''}<br>${esc(x.party)} · ${esc(x.jobNo)} · ${x.qty} pcs</td><td class="r">${m(x.price)}</td></tr>`;}).join('')}</table>`:'');
+  const secs=S.slice(1).filter(s=>s.rows.length||['Collections','Expenses'].includes(s.t)).map(s=>`<h2 style="font-size:14px;letter-spacing:.06em;margin-top:14px;">${esc(s.t)}</h2>${repTable(s.head,s.rows,s.right,s.foot)}`).join('');
   const n=SETTINGS.business_name||'Die Shop';
-  printDoc('DieShop Daily Report '+fmtDate(repDate).replace(/ /g,'-'),`<div class="top"><div><h1>${esc(n)}</h1><div class="muted">Daily Report</div></div><div class="r"><h2>${fmtDate(repDate)}</h2></div></div>`+hisab+S.map(s=>`<h2 style="margin-top:14px;">${esc(s.t)}</h2>${repTable(s.head,s.rows,s.right)}`).join('')+`<div class="foot">Report date: ${fmtDate(repDate)} · Generated: ${new Date().toLocaleString('en-IN')}<br>System in use since 07 Nov 2026.</div>`);
+  const dn=new Date(repDate+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+  printDoc('DieShop Daily Report '+fmtDate(repDate).replace(/ /g,'-'),`<div class="top"><div><h1>${esc(n)}</h1><div class="muted">DAILY REPORT</div></div><div class="r"><h2 style="font-size:17px;letter-spacing:.04em;">${fmtDate(repDate)}</h2><div class="muted">${dn.split(',')[0]}</div></div></div>`+kpis+photos+secs+`<div class="foot">Report date: ${fmtDate(repDate)} · Generated: ${new Date().toLocaleString('en-IN')}<br>Prepared from DieTrack.</div>`);
 }
 function exportReportXlsx(){
   const R=dayReport(repDate), S=repSections(R);
@@ -4208,7 +4261,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-13-b';
+const BUILD='2026-12-13-c';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
