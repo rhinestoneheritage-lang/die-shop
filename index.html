@@ -619,6 +619,7 @@ main{padding-top:22px;}
   <section class="section" id="sec-customers"></section>
   <section class="section" id="sec-maintenance"></section>
   <section class="section" id="sec-team"></section>
+  <section class="section" id="sec-deleted"></section>
 </main>
 <footer class="app-foot">DieTrack · In use since 07 Nov 2026.</footer>
 
@@ -685,6 +686,7 @@ const TABS=[
   {id:'customers',label:'Parties',icon:'customers'},
   {id:'maintenance',label:'Maintenance',icon:'maintenance'},
   {id:'team',label:'Team',icon:'customers'},
+  {id:'deleted',label:'Deleted Log',icon:'maintenance'},
 ];
 if(!TABS.some(t=>t.id===activeTab)) activeTab='dashboard';
 
@@ -1192,10 +1194,10 @@ function renderDies(){
         <div class="row-top"><div style="min-width:0;">
           <div class="row-title">${esc(d.dieNo)} — ${esc(d.name)}</div>
           <div class="row-sub">${d.customerId?esc(partyName(d.customerId)):'No party'}${jn?' · '+esc(jn):''}</div></div>
-          ${isManager()?`<div class="row-actions">
-            <button class="icon-btn" aria-label="Edit" onclick="openDieEdit('${d.id}')">${ICON.edit}</button>
+          <div class="row-actions">
+            ${isManager()?`<button class="icon-btn" aria-label="Edit" onclick="openDieEdit('${d.id}')">${ICON.edit}</button>`:''}
             <button class="icon-btn" aria-label="Delete" onclick="deleteDie('${d.id}')">${ICON.trash}</button>
-          </div>`:''}</div>
+          </div></div>
         <div class="row-meta">${prodPlate(d.prodType)}${colourPlate(d.colour)}<span class="plate gray">${Number(d.qty)||1} pc</span><span>${fmtDate(d.date)}</span></div>
       </div></div>`;}).join('');
   hydrateImages();
@@ -1337,8 +1339,7 @@ async function dieEditSave(id){
   if(ok){DLE=null;closeModal();showToast('Entry updated.');renderAll();}
 }
 async function deleteDie(id){
-  if(!isManager()){showToast('Only Admin can delete entries.',true);return;}
-  if(!confirm('Delete this die entry? This cannot be undone.'))return;
+  if(!confirm('Delete this die entry by mistake? The Super Admin will see it in the Deleted Log.'))return;
   DIES=DIES.filter(d=>d.id!==id);
   const ok=await setList('dieshop:dies',DIES);
   if(ok){showToast('Entry deleted.');renderAll();}
@@ -1764,10 +1765,10 @@ function renderCutting(){
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
           ${c.cutType?`<span class="plate ${c.cutType==='Laser'?'amber':c.cutType==='CNC'?'green':'gray'}">${esc(c.cutType)}</span>`:''}${colourPlate(c.colour)}<span class="plate steel">${c.qty} pcs</span>
-          ${isManager()?`<div class="row-actions">
-            <button class="icon-btn" aria-label="Edit entry" onclick="openCuttingForm('${c.id}')">${ICON.edit}</button>
+          <div class="row-actions">
+            ${isManager()?`<button class="icon-btn" aria-label="Edit entry" onclick="openCuttingForm('${c.id}')">${ICON.edit}</button>`:''}
             <button class="icon-btn" aria-label="Delete entry" onclick="deleteCutting('${c.id}')">${ICON.trash}</button>
-          </div>`:''}
+          </div>
         </div>
       </div>
       <div class="row-meta">
@@ -1855,8 +1856,7 @@ async function saveCutting(id){
   if(ok1&&ok2){closeModal();showToast(id?'Entry updated.':'Kaam likh liya.');renderAll();}
 }
 async function deleteCutting(id){
-  if(!isManager()){showToast('Only Admin can delete entries.',true);return;}
-  if(!confirm('Delete this cutting entry?'))return;
+  if(!confirm('Delete this work entry? The Super Admin will see it in the Deleted Log.'))return;
   const entry=CUTTING.find(c=>c.id===id);
   CUTTING=CUTTING.filter(c=>c.id!==id);
   const ok1=await setList('dieshop:cutting',CUTTING), ok2=true;
@@ -3881,7 +3881,66 @@ function addBylines(){
   });
 }
 const _renderAll=renderAll;
-renderAll=function(){ _renderAll(); renderTeam(); addBylines(); hydrateImages(); };
+renderAll=function(){ _renderAll(); renderTeam(); renderDeleted(); addBylines(); hydrateImages(); };
+
+
+/* ===================== DELETED LOG (owner only) ===================== */
+let DELLOG=[], DELLOG_READY=false, delFilter='all', delFrom='', delTo='';
+const DEL_LABEL={dieshop_dies:'Die entry',dieshop_cutting:'Work entry',dieshop_designs:'Design',dieshop_invoices:'Invoice',dieshop_payments:'Payment',dieshop_parties:'Party',dieshop_jobs:'Job',dieshop_expenses:'Expense',dieshop_capital:'Capital',dieshop_drawings:'Drawing',dieshop_vendor_txn:'Vendor entry'};
+async function loadDeleted(){
+  if(!isOwner()) return;
+  try{
+    const {data,error}=await sb.from('dieshop_audit_log').select('id,table_name,action,old_data,changed_by_name,changed_at')
+      .eq('action','DELETE').gte('changed_at','2026-12-09T00:00:00+05:30').order('id',{ascending:false}).limit(500);
+    if(error){showToast(error.message,true);return;}
+    DELLOG=(data||[]).map(r=>{
+      if(r.table_name!=='dieshop_records') return r;
+      const o=r.old_data||{};
+      return Object.assign({},r,{_raw:o,table_name:'dieshop_'+(o.collection||''),old_data:o.data||null});
+    }).filter(r=>r.old_data&&!['dieshop_job_items','dieshop_job_images','dieshop_invoice_lines'].includes(r.table_name));
+    DELLOG_READY=true;
+  }catch(e){return;}
+  renderDeleted();
+}
+function renderDeleted(){
+  const el=document.getElementById('sec-deleted');
+  if(!isOwner()){el.innerHTML='';return;}
+  if(activeTab!=='deleted') return;
+  if(!DELLOG_READY){el.innerHTML=loadingBlock(); loadDeleted(); return;}
+  const day=r=>new Date(r.changed_at).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+  let list=DELLOG.filter(r=>(delFilter==='all'||r.table_name===delFilter)&&(!delFrom||day(r)>=delFrom)&&(!delTo||day(r)<=delTo));
+  const kinds=[...new Set(DELLOG.map(r=>r.table_name))];
+  const today=todayISO(), nToday=DELLOG.filter(r=>day(r)===today).length;
+  el.innerHTML=`
+    <div class="card" style="margin-bottom:10px"><div class="row-title">Deleted Log</div>
+      <div class="row-sub">Everything deleted by Admin / staff is saved here with who, when and full details. Today: <b>${nToday}</b> deleted.</div></div>
+    <div class="filters" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <select onchange="delFilter=this.value;renderDeleted()"><option value="all">All types</option>${kinds.map(k=>`<option value="${k}" ${k===delFilter?'selected':''}>${esc(DEL_LABEL[k]||k.replace('dieshop_',''))}</option>`).join('')}</select>
+      <input type="date" value="${delFrom}" onchange="delFrom=this.value;renderDeleted()" aria-label="From">
+      <input type="date" value="${delTo}" onchange="delTo=this.value;renderDeleted()" aria-label="To">
+      <button class="btn btn-ghost btn-sm" onclick="DELLOG_READY=false;renderDeleted()">Refresh</button>
+    </div>
+    ${list.length?list.map(r=>{
+      const d=r.old_data, lab=DEL_LABEL[r.table_name]||r.table_name.replace('dieshop_','');
+      const canRestore=r._raw&&['dieshop_dies','dieshop_cutting'].includes(r.table_name);
+      const ph=d.photo||((d.photos&&d.photos[0])||'');
+      return `<div class="card" style="margin-bottom:8px;display:flex;gap:10px;align-items:flex-start">
+        ${ph?`<img class="thumb" data-path="${esc(ph)}" alt="" onclick="openImgViewer('${esc(ph)}')">`:''}
+        <div style="flex:1;min-width:0">
+          <div><span class="plate gray">${esc(lab)}</span> <b>${esc(actName(d,r.table_name)||'—')}</b></div>
+          <div class="row-sub">${d.customerId?esc(partyName(d.customerId))+' · ':''}${d.colour?esc(d.colour)+' · ':''}${d.date?fmtDate(d.date):''}</div>
+          <div class="row-sub"><span class="overdue">Deleted</span> by <b>${esc(r.changed_by_name||'Someone')}</b> · ${new Date(r.changed_at).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>
+          ${canRestore?`<button class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="restoreDeleted(${r.id})">Restore</button>`:''}
+        </div></div>`;}).join(''):`<div class="empty-mini">Nothing deleted.</div>`}`;
+  hydrateImages();
+}
+async function restoreDeleted(id){
+  const r=DELLOG.find(x=>x.id===id); if(!r||!r._raw) return;
+  if(!confirm('Restore this entry back to the list?')) return;
+  const {error}=await sb.from('dieshop_records').insert({collection:r._raw.collection,id:r._raw.id,data:r._raw.data});
+  if(error){showToast(/duplicate/i.test(error.message)?'Already restored.':error.message,true);return;}
+  showToast('Entry restored.'); try{await fetchCol(r._raw.collection==='dies'?'dieshop:dies':'dieshop:cutting');}catch(e){} renderAll();
+}
 
 /* ===================== TEAM (owner only) ===================== */
 let TEAM=[];
@@ -4150,7 +4209,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-12-h';
+const BUILD='2026-12-13-a';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
