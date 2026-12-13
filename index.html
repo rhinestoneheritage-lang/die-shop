@@ -218,6 +218,17 @@
   .search-input{flex:1;min-width:140px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);font-size:16px;background:var(--surface);color:var(--ink);}
   .search-input:focus{outline:none;border-color:var(--accent);}
   select.filter-select, input.date-filter{padding:10px 10px;border:1px solid var(--border);border-radius:var(--radius);font-size:16px;background:var(--surface);color:var(--ink);}
+  .pf{max-width:640px;margin:0 auto;}
+  .pf-hero{background:linear-gradient(135deg,#1f2a44,#2f5870);color:#fff;border-radius:16px;padding:18px 20px;margin-bottom:16px;}
+  .pf-hero label{font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.8;font-weight:700;display:block;margin-bottom:6px;}
+  .pf-amt{display:flex;align-items:center;gap:8px;border-bottom:2px solid rgba(255,255,255,.35);} .pf-amt span{font-size:30px;font-weight:700;opacity:.9;}
+  .pf-amt input{background:transparent!important;border:0!important;box-shadow:none!important;color:#fff!important;font-size:38px;font-weight:800;padding:4px 0;width:100%;min-width:0;outline:none;font-variant-numeric:tabular-nums;} .pf-amt input::placeholder{color:rgba(255,255,255,.4);}
+  .pf-words{font-size:12.5px;opacity:.85;margin-top:8px;min-height:18px;} .pf-quick{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;} .pf-quick:empty{display:none;}
+  .pf-sec{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-soft);font-weight:800;margin:18px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--border);}
+  .pf-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:2px 0 6px;} .pf-info>div{background:var(--surface-alt);border:1px solid var(--border);border-radius:10px;padding:9px 12px;min-width:0;}
+  .pf-info span{display:block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);font-weight:700;} .pf-info b{font-size:17px;font-variant-numeric:tabular-nums;} .pf-info small{display:block;color:var(--ink-faint);font-size:11.5px;}
+  .pf-rn{padding:11px 12px;border:1px dashed var(--border);border-radius:10px;color:var(--ink-soft);font-weight:600;background:var(--surface-alt);}
+  .pf-print{display:flex;gap:10px;align-items:center;font-size:14px;margin:12px 0 4px;cursor:pointer;} .pf-print input{width:18px;height:18px;}
   .pay-cards{display:none;} @media(max-width:760px){.pay-tbl{display:none;}.pay-cards{display:block;}}
   .rp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px;}
   .rp-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:8px;}
@@ -2092,33 +2103,60 @@ function openPaymentForm(id,pre){
   if(!CUSTOMERS.length){showToast('Add a customer first.',true);return;}
   const editing=id?PAYMENTS.find(p=>p.id===id):null;
   pre=pre||{};
-  document.getElementById('modalTitle').textContent=editing?'Edit Payment':'Log Payment';
+  document.getElementById('modalTitle').textContent=editing?'Edit Payment '+rcptNo(editing):'Receive Payment';
+  const mode=editing&&editing.mode||'Cash';
   document.getElementById('modalBody').innerHTML=`
-    <div class="field-row">
-      <div class="field"><label for="f_date">Date</label><input id="f_date" type="date" value="${editing?editing.date:todayISO()}"></div>
-      <div class="field"><label for="f_amount">Amount (₹) *</label><input id="f_amount" type="number" inputmode="decimal" min="0" value="${editing?editing.amount:(pre.amount||'')}"></div>
-    </div>
-    <div class="field"><label for="f_customerId">Customer * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ New party</a></label><select id="f_customerId" onchange="fillPayInvoices();payPartyInfo()">${PICK().map(c=>`<option value="${c.id}" ${(editing?editing.customerId:pre.customerId)===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
-    <div class="field-row">
-      <div class="field"><label for="f_mode">Mode</label><select id="f_mode">${PAY_MODES.map(m=>`<option value="${m}" ${editing&&editing.mode===m?'selected':''}>${m}</option>`).join('')}</select></div>
-      <div class="field"><label for="f_invoiceId">Invoice (optional)</label><select id="f_invoiceId"></select></div>
-    </div>
-    <div class="field"><label for="f_reference">Reference no. (UPI / UTR / cheque no.)</label><input id="f_reference" value="${esc(editing?editing.reference:'')}" placeholder="Optional"></div>
-    ${accSelect('f_account',editing?editing.accountId:defAcc(),'Which account received the money')}
-    <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes">${esc(editing?.notes)}</textarea></div>
-    <div id="payInfo" class="rp-mini" style="margin:10px 0"></div>
-    <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="f_printAfter" style="width:auto"> Print receipt after saving</label>
-  `;
+    <div class="pf">
+      <div class="pf-hero">
+        <label for="f_amount">Amount received</label>
+        <div class="pf-amt"><span>₹</span><input id="f_amount" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="${editing?editing.amount:(pre.amount||'')}" oninput="payPartyInfo()"></div>
+        <div class="pf-words" id="payWords">&nbsp;</div>
+        <div class="pf-quick" id="payQuick"></div>
+      </div>
+      <div class="pf-sec">Party</div>
+      <div class="field"><label for="f_customerId">Customer * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ New party</a></label><select id="f_customerId" onchange="fillPayInvoices();payPartyInfo()">${PICK().map(c=>`<option value="${c.id}" ${(editing?editing.customerId:pre.customerId)===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+      <div id="payInfo" class="pf-info"></div>
+      <div class="pf-sec">Payment details</div>
+      <div class="field-row">
+        <div class="field"><label for="f_date">Date</label><input id="f_date" type="date" value="${editing?editing.date:todayISO()}"></div>
+        <div class="field"><label>Receipt no.</label><div class="pf-rn">${editing?rcptNo(editing):'Auto — generated on save'}</div></div>
+      </div>
+      <div class="field"><label>Payment mode *</label>${chipPick('f_mode',PAY_MODES,mode)}</div>
+      <div class="field" id="payRefBox"><label for="f_reference" id="payRefLbl">Reference no.</label><input id="f_reference" value="${esc(editing?editing.reference:'')}" placeholder="Optional"></div>
+      <div class="field-row">
+        <div class="field"><label for="f_invoiceId">Against invoice</label><select id="f_invoiceId" onchange="payPartyInfo()"></select></div>
+        <div style="min-width:0">${accSelect('f_account',editing?editing.accountId:defAcc(),'Received in account')}</div>
+      </div>
+      <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes" rows="2" placeholder="Optional">${esc(editing?.notes)}</textarea></div>
+      <label class="pf-print"><input type="checkbox" id="f_printAfter"> Print receipt after saving</label>
+    </div>`;
   document.getElementById('modalSaveBtn').onclick=()=>savePayment(id);
-  openModal();
-  payPartyInfo();
+  openModal(true,true);
   fillPayInvoices(editing?editing.invoiceId:(pre.invoiceId||''));
+  payModeUi(); payPartyInfo();
+  if(!editing) setTimeout(()=>{const a=document.getElementById('f_amount'); if(a&&!a.value) a.focus();},50);
+}
+function payModeUi(){
+  const m=(document.getElementById('f_mode')||{}).value||'Cash', box=document.getElementById('payRefBox'), l=document.getElementById('payRefLbl'), i=document.getElementById('f_reference'); if(!box) return;
+  const lab={UPI:'UPI transaction / UTR no.','Bank Transfer':'UTR / transaction no.',Cheque:'Cheque no.',Other:'Reference no.'};
+  box.style.display=m==='Cash'?'none':''; if(l) l.textContent=lab[m]||'Reference no.'; if(i) i.placeholder=m==='Cheque'?'e.g. 004512':'Optional';
 }
 function payPartyInfo(){
   const el=document.getElementById('payInfo'),sel=document.getElementById('f_customerId'); if(!el||!sel) return;
-  const c=CUSTOMERS.find(x=>x.id===sel.value); if(!c){el.innerHTML='';return;}
-  const b=partyBalance(c), last=PAYMENTS.filter(p=>p.customerId===c.id).sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];
-  el.innerHTML=`<div><b style="color:${b>0?'#c0392b':'#237a4b'}">${fmtMoney(Math.abs(b))}</b><span>${b>=0?'Outstanding now':'Advance with us'}</span></div><div><b>${last?fmtMoney(last.amount):'–'}</b><span>${last?'Last payment · '+fmtDateShort(last.date):'No payment yet'}</span></div>`;
+  const c=CUSTOMERS.find(x=>x.id===sel.value), amtEl=document.getElementById('f_amount'), amt=Number(amtEl&&amtEl.value)||0;
+  const wEl=document.getElementById('payWords'); if(wEl) wEl.innerHTML=amt>0?esc(amtWords(amt)):'&nbsp;';
+  if(!c){el.innerHTML='';return;}
+  const editingId=((document.getElementById('modalTitle')||{}).textContent||'').startsWith('Edit'), b=partyBalance(c);
+  const last=PAYMENTS.filter(p=>p.customerId===c.id).sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];
+  const after=r2(b-(editingId?0:amt));
+  el.innerHTML=`<div><span>${b>=0?'Outstanding now':'Advance with us'}</span><b style="color:${b>0?'#c0392b':'#237a4b'}">${fmtMoney(Math.abs(b))}</b></div>
+    ${editingId?'':`<div><span>After this payment</span><b style="color:${after>0.004?'#c0392b':'#237a4b'}">${after>=0?fmtMoney(after):fmtMoney(-after)+' advance'}</b></div>`}
+    <div><span>Last payment</span><b>${last?fmtMoney(last.amount):'–'}</b><small>${last?fmtDateShort(last.date):'none yet'}</small></div>`;
+  const q=document.getElementById('payQuick'); if(!q) return;
+  const invSel=document.getElementById('f_invoiceId'), inv=invSel&&invSel.value?INVOICES.find(i=>i.id===invSel.value):null, chips=[];
+  if(inv&&invDue(inv)>0) chips.push(['Invoice due '+fmtMoney(invDue(inv)),invDue(inv)]);
+  if(b>0) chips.push(['Full outstanding '+fmtMoney(b),b]);
+  q.innerHTML=chips.map(([l,v])=>`<button type="button" class="chip-btn" onclick="document.getElementById('f_amount').value=${v};payPartyInfo()">${l}</button>`).join('');
 }
 function fillPayInvoices(sel){
   const cid=document.getElementById('f_customerId').value, el=document.getElementById('f_invoiceId'); if(!el) return;
@@ -2701,7 +2739,7 @@ let RATES=[];
 const CUT_TYPES=['Laser','CNC','Other'];
 const COLOURS=['Single','Double','Triple','4+ colour'];
 function chipPick(id,opts,sel){return `<input type="hidden" id="${id}" value="${esc(sel)}"><div class="chipset">${opts.map(o=>`<button type="button" class="chipx ${o===sel?'on':''}" onclick="chipSet('${id}',this)">${esc(o)}</button>`).join('')}</div>`;}
-function chipSet(id,b){document.getElementById(id).value=b.textContent;if(id==='f_colour'||id==='f_cutType')setTimeout(()=>{if(typeof cutPrice==='function')cutPrice();},0);b.parentNode.querySelectorAll('.chipx').forEach(x=>x.classList.toggle('on',x===b));}
+function chipSet(id,b){document.getElementById(id).value=b.textContent;if(id==='f_colour'||id==='f_cutType')setTimeout(()=>{if(typeof cutPrice==='function')cutPrice();},0);if(id==='f_mode')setTimeout(()=>{if(typeof payModeUi==='function')payModeUi();},0);b.parentNode.querySelectorAll('.chipx').forEach(x=>x.classList.toggle('on',x===b));}
 function qtyStep(d){const q=document.getElementById('f_qty');q.value=Math.max(1,(parseInt(q.value,10)||0)+d);q.dataset.t='1';if(document.getElementById('cutPriceBox'))cutPrice();}
 const COLOUR_RATE_DEF={'Single':300,'Double':500,'Triple':700,'4+ colour':0};
 function colourRate(v){let o=COLOUR_RATE_DEF;try{if(SETTINGS.colour_rates)o=Object.assign({},o,JSON.parse(SETTINGS.colour_rates));}catch(e){}return Number(o[v])||0;}
@@ -4393,7 +4431,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-13-g';
+const BUILD='2026-12-13-h';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
