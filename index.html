@@ -672,7 +672,6 @@ try{ const t=localStorage.getItem('dietrack:tab'); if(t) activeTab=t; }catch(e){
 
 const TABS=[
   {id:'dashboard',label:'Dashboard',icon:'dashboard'},
-  {id:'dies',label:'Dies',icon:'dies'},
   {id:'jobs',label:'Jobs',icon:'orders'},
   {id:'invoices',label:'Invoices',icon:'payments'},
   {id:'reports',label:'Reports',icon:'design'},
@@ -807,10 +806,10 @@ function isManager(){return ['owner','partner'].includes(roleOf());}
 const ROLE_LABEL={owner:'Super Admin',partner:'Admin',accountant:'Accountant',designer:'Designer',operator:'Operator'};
 const ROLE_TABS={
   owner:null,
-  partner:['dashboard','dies','jobs','invoices','reports','expenses','partnership','gallery','cutting','designs','payments','accounts','customers','maintenance'],
+  partner:['dashboard','jobs','invoices','reports','expenses','partnership','gallery','cutting','designs','payments','accounts','customers','maintenance'],
   accountant:['dashboard','jobs','invoices','reports','expenses','gallery','payments','accounts','customers'],
-  designer:['dashboard','dies','jobs','gallery','designs','customers'],
-  operator:['cutting','dies']};
+  designer:['dashboard','jobs','gallery','designs','customers'],
+  operator:['cutting']};
 function tabAllowed(id){const a=ROLE_TABS[roleOf()];return a===null||(a&&a.includes(id))||(!ME);}
 function firstTab(){const a=ROLE_TABS[roleOf()];return (a&&a.length)?a[0]:'dashboard';}
 
@@ -4209,7 +4208,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-13-a';
+const BUILD='2026-12-13-b';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
