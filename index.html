@@ -639,6 +639,7 @@ main{padding-top:22px;}
   <section class="section" id="sec-accounts"></section>
   <section class="section" id="sec-customers"></section>
   <section class="section" id="sec-maintenance"></section>
+  <section class="section" id="sec-outstanding"></section>
   <section class="section" id="sec-team"></section>
   <section class="section" id="sec-deleted"></section>
 </main>
@@ -702,6 +703,7 @@ const TABS=[
   {id:'cutting',label:'Today Work',icon:'cutting'},
   {id:'designs',label:'Designs',icon:'design'},
   {id:'payments',label:'Payments',icon:'payments'},
+  {id:'outstanding',label:'Outstanding',icon:'payments'},
   {id:'accounts',label:'Accounts',icon:'payments'},
   {id:'customers',label:'Parties',icon:'customers'},
   {id:'maintenance',label:'Maintenance',icon:'maintenance'},
@@ -827,8 +829,8 @@ function isManager(){return ['owner','partner'].includes(roleOf());}
 const ROLE_LABEL={owner:'Super Admin',partner:'Admin',accountant:'Accountant',designer:'Designer',operator:'Operator'};
 const ROLE_TABS={
   owner:null,
-  partner:['dashboard','jobs','invoices','reports','expenses','partnership','gallery','cutting','designs','payments','accounts','customers','maintenance'],
-  accountant:['dashboard','jobs','invoices','reports','expenses','gallery','payments','accounts','customers'],
+  partner:['dashboard','jobs','invoices','reports','expenses','partnership','gallery','cutting','designs','payments','outstanding','accounts','customers','maintenance'],
+  accountant:['dashboard','jobs','invoices','reports','expenses','gallery','payments','outstanding','accounts','customers'],
   designer:['dashboard','jobs','gallery','designs','customers'],
   operator:['cutting']};
 function tabAllowed(id){const a=ROLE_TABS[roleOf()];return a===null||(a&&a.includes(id))||(!ME);}
@@ -3203,7 +3205,7 @@ function dayReport(d){
 function repTable(head,rows,right,foot){return `<table><tr>${head.map((x,i)=>`<th class="${right.includes(i)?'r':''}">${esc(x)}</th>`).join('')}</tr>${rows.length?rows.map(r=>`<tr>${r.map((x,i)=>`<td class="${right.includes(i)?'r':''}">${esc(String(x))}</td>`).join('')}</tr>`).join('')+(foot?`<tr class="tot">${foot.map((x,i)=>`<td class="${right.includes(i)?'r':''}">${esc(String(x))}</td>`).join('')}</tr>`:''):`<tr><td colspan="${head.length}" class="muted">Nothing recorded</td></tr>`}</table>`;}
 function repSections(R){
   const S=repSections0(R), m=fmtMoney, T=R.T;
-  const F={'Party-wise production':['Total',R.jobs.length,T.dies,m(T.design),m(T.cut),m(T.total)],'Operator-wise production':['Total',R.jobs.length,T.dies,m(T.design),m(T.cut),m(T.total)],'Die photos logged today':['Total','','','','',R.diesMade],'Today Work (today)':['Total','','','',R.cutLogQty,'',m(R.cutLogAmt)],'Designs (today)':['Total','','',R.designLogQty],'Jobs':['Total','','','',m(T.total)],'Invoices':['Total','',m(R.billed)],'Collections':['Total','',m(R.collected)],'Expenses':['Total','','',m(R.expTotal)],'Pending balances (party)':['Total',m(R.pendingTotal)]};
+  const F={'Party-wise production':['Total',R.jobs.length,T.dies,m(T.design),m(T.cut),m(T.total)],'Operator-wise production':['Total',R.jobs.length,T.dies,m(T.design),m(T.cut),m(T.total)],'Die photos logged today':['Total','','','','',R.diesMade],'Today Work (today)':['Total','','','',R.cutLogQty,'',m(R.cutLogAmt)],'Designs (today)':['Total','','',R.designLogQty],'Jobs':['Total','','','',m(T.total)],'Invoices':['Total','',m(R.billed)],'Collections':['Total','',m(R.collected)],'Expenses':['Total','','',m(R.expTotal)]};
   S.forEach(s=>{if(F[s.t]&&s.rows.length) s.foot=F[s.t];});
   return S;
 }
@@ -3221,7 +3223,6 @@ function repSections0(R){
     {t:'Invoices',head:['Invoice','Party','Total'],rows:R.invs.map(i=>[i.invoiceNo||i.id,partyName(i.customerId),m(i.total)]),right:[2]},
     {t:'Collections',head:['Party','Mode','Amount'],rows:R.pays.map(p=>[partyName(p.customerId),p.mode||'—',m(Number(p.amount)||0)]),right:[2]},
     {t:'Expenses',head:['Category','Kisko','Notes','Amount'],rows:R.exps.map(e=>[catLabel(e.category),e.paidTo||'',e.notes||'',m(e.amount)]),right:[3]},
-    {t:'Pending balances (party)',head:['Party','Balance'],rows:R.pendingParties.map(x=>[x.name,m(x.bal)]),right:[1]},
     {t:'Pending production (now)',head:['Job','Party','Date','Status'],rows:R.pendingJobs.map(j=>[j.jobNo,partyName(j.customerId),fmtDate(j.date),j.status]),right:[]}
   ];
 }
@@ -3256,7 +3257,7 @@ function renderReports(){
       <div class="rp-k ${hs.bachat>=0?'g':'a'}"><div class="v">${m(hs.bachat)}</div><div class="l">Net cash (received − expenses)</div></div>
     </div>
     <div class="rp-mini">
-      <div><b>${K.cut}</b><span>Dies cut</span></div>${isOwner()?`<div style="border-color:var(--accent)"><b>${m(R.cutOwnAmt)}</b><span>Rhinestone Heritage (est., ${R.cutOwnQty} dies)</span></div>`:''}<div><b>${R.designLogQty}</b><span>Designs made</span></div><div><b>${R.invs.length}</b><span>Invoices</span></div><div><b>${R.delivered.length}</b><span>Delivered</span></div><div><b>${R.pendingJobs.length}</b><span>Pending jobs</span></div><div><b>${m(R.pendingTotal)}</b><span>Party balances</span></div>
+      <div><b>${K.cut}</b><span>Dies cut</span></div>${isOwner()?`<div style="border-color:var(--accent)"><b>${m(R.cutOwnAmt)}</b><span>Rhinestone Heritage (est., ${R.cutOwnQty} dies)</span></div>`:''}<div><b>${R.designLogQty}</b><span>Designs made</span></div><div><b>${R.invs.length}</b><span>Invoices</span></div><div><b>${R.delivered.length}</b><span>Delivered</span></div><div><b>${R.pendingJobs.length}</b><span>Pending jobs</span></div><div style="cursor:pointer" onclick="switchTab('outstanding')" title="Open Outstanding"><b>${m(R.pendingTotal)}</b><span>Party balances ›</span></div>
     </div>
     <div class="rp-card"><h3>Money flow</h3><div class="rp-flow">
       ${fr('Work value',hs.kaam,'var(--steel)')}${fr('Billed (invoices)',R.billed,'#7a5ea8')}${fr('Received',hs.mila,'var(--green)')}${fr('Expenses',hs.kharcha,'var(--accent)')}
@@ -3941,8 +3942,90 @@ function addBylines(){
   });
 }
 const _renderAll=renderAll;
-renderAll=function(){ _renderAll(); renderTeam(); renderDeleted(); addBylines(); hydrateImages(); };
+renderAll=function(){ _renderAll(); renderTeam(); renderDeleted(); renderOutstanding(); addBylines(); hydrateImages(); };
 
+
+
+/* ===================== OUTSTANDING / AGEING (receivables & payables) ===================== */
+let osMode='recv', osQ='', osBucket='all', osCat='', osSort='bal';
+function daysAgo(iso){if(!iso)return 0;const a=new Date(todayISO()+'T00:00:00'),b=new Date(iso+'T00:00:00');return Math.max(0,Math.round((a-b)/86400000));}
+function partyAgeing(c){
+  const rows=ledgerEntries(c), open=Number(c.openingBalance)||0;
+  let credit=rows.reduce((s,r)=>s+r.credit,0), billed=rows.reduce((s,r)=>s+r.debit,0);
+  const bills=[]; if(open>0) bills.push({date:'',amt:open,old:true}); else credit+=-open;
+  rows.filter(r=>r.debit>0).forEach(r=>bills.push({date:r.date,amt:r.debit}));
+  const bk={old:0,b0:0,b30:0,b60:0,b90:0}; let oldest=0;
+  bills.forEach(b=>{let left=b.amt; const use=Math.min(left,credit); credit-=use; left=r2(left-use); if(left<=0.004) return;
+    if(b.old){bk.old+=left;return;} const d=daysAgo(b.date); oldest=Math.max(oldest,d);
+    if(d<=30)bk.b0+=left; else if(d<=60)bk.b30+=left; else if(d<=90)bk.b60+=left; else bk.b90+=left;});
+  const pays=rows.filter(r=>r.credit>0).map(r=>r.date).sort(), lastPay=pays.length?pays[pays.length-1]:'';
+  const received=rows.reduce((s,r)=>s+r.credit,0);
+  return {c,bal:partyBalance(c),open,billed:r2(billed),received:r2(received),lastPay,oldest,hasOld:bk.old>0.004,...Object.fromEntries(Object.entries(bk).map(([k,v])=>[k,r2(v)]))};
+}
+function osData(){
+  const isRecv=osMode==='recv';
+  let list=CUSTOMERS.filter(c=>isRecv?!isVendor(c):isVendor(c)).map(partyAgeing).filter(x=>x.bal>0.004);
+  const q=osQ.trim().toLowerCase();
+  const all=list;
+  if(q) list=list.filter(x=>(x.c.name+' '+(x.c.phone||'')+' '+(x.c.partyNo||'')).toLowerCase().includes(q));
+  if(osCat) list=list.filter(x=>x.c.category===osCat);
+  if(osBucket!=='all') list=list.filter(x=>x[osBucket]>0.004);
+  const so={bal:(a,b)=>b.bal-a.bal,name:(a,b)=>a.c.name.localeCompare(b.c.name),old:(a,b)=>b.oldest-a.oldest||b.bal-a.bal,pay:(a,b)=>(a.lastPay||'').localeCompare(b.lastPay||'')};
+  list.sort(so[osSort]||so.bal);
+  const sum=k=>r2(list.reduce((s,x)=>s+x[k],0));
+  return {all,list,tot:{bal:sum('bal'),old:sum('old'),b0:sum('b0'),b30:sum('b30'),b60:sum('b60'),b90:sum('b90'),billed:sum('billed'),received:sum('received')}};
+}
+function renderOutstanding(){
+  const el=document.getElementById('sec-outstanding');
+  if(activeTab!=='outstanding') return;
+  if(!READY){el.innerHTML=loadingBlock();return;}
+  const D=osData(), m=fmtMoney, T=D.tot, isRecv=osMode==='recv';
+  const allT=D.all.reduce((s,x)=>s+x.bal,0), over30=D.all.reduce((s,x)=>s+x.b30+x.b60+x.b90,0), top=D.all.slice().sort((a,b)=>b.bal-a.bal)[0];
+  const monthPrefix=todayISO().slice(0,7), coll=PAYMENTS.filter(x=>(x.date||'').startsWith(monthPrefix)).reduce((s,x)=>s+(Number(x.amount)||0),0);
+  const mx=Math.max(1,T.old+T.b0+T.b30+T.b60+T.b90);
+  const seg=(v,c,l)=>v>0.004?`<div title="${l}: ${m(v)}" style="width:${v/mx*100}%;background:${c};min-width:3px"></div>`:'';
+  const bkt=[['all','All'],['b0','0–30 days'],['b30','31–60'],['b60','61–90'],['b90','90+'],['old','Opening bal.']];
+  const cats=[...new Set(D.all.map(x=>x.c.category).filter(Boolean))];
+  el.innerHTML=`
+    <div class="rp-head"><div><div class="section-title">Outstanding</div><div class="section-sub">${isRecv?'Receivables — money parties owe us':'Payables — money we owe vendors'} · as on ${fmtDate(todayISO())}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" onclick="printOutstanding()">PDF / Print</button><button class="btn btn-primary btn-sm" onclick="exportOutstanding()">Excel</button></div></div>
+    <div class="rp-nav"><button class="chip-btn ${isRecv?'on':''}" style="${isRecv?'background:var(--steel);color:#fff':''}" onclick="osMode='recv';osBucket='all';renderOutstanding()">Receivable (Parties)</button><button class="chip-btn" style="${!isRecv?'background:var(--steel);color:#fff':''}" onclick="osMode='pay';osBucket='all';renderOutstanding()">Payable (Vendors)</button></div>
+    <div class="rp-kpis">
+      <div class="rp-k ${isRecv?'a':'n'}"><div class="v">${m(allT)}</div><div class="l">Total ${isRecv?'outstanding':'payable'}</div><div class="s">${D.all.length} part${D.all.length===1?'y':'ies'}</div></div>
+      <div class="rp-k a"><div class="v">${m(over30)}</div><div class="l">Overdue &gt; 30 days</div><div class="s">${allT?Math.round(over30/allT*100):0}% of total</div></div>
+      <div class="rp-k g"><div class="v">${m(coll)}</div><div class="l">Collected this month</div></div>
+      <div class="rp-k n"><div class="v">${top?m(top.bal):'₹0'}</div><div class="l">Largest due</div><div class="s">${top?esc(top.c.name):'—'}</div></div>
+    </div>
+    <div class="rp-card"><h3>Ageing summary</h3><div style="padding:14px">
+      <div style="display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--surface-alt);margin-bottom:12px">${seg(T.b0,'#237a4b','0–30')}${seg(T.b30,'#d9a21b','31–60')}${seg(T.b60,'#e07a1f','61–90')}${seg(T.b90,'#c0392b','90+')}${seg(T.old,'#7a8793','Opening')}</div>
+      <div class="rp-mini" style="margin:0"><div><b style="color:#237a4b">${m(T.b0)}</b><span>0–30 days</span></div><div><b style="color:#b78a10">${m(T.b30)}</b><span>31–60 days</span></div><div><b style="color:#e07a1f">${m(T.b60)}</b><span>61–90 days</span></div><div><b style="color:#c0392b">${m(T.b90)}</b><span>Over 90 days</span></div><div><b>${m(T.old)}</b><span>Opening balance (before DieTrack)</span></div></div></div></div>
+    <div class="rp-nav" style="margin-bottom:10px"><input class="date-filter" style="flex:1;min-width:150px" type="search" placeholder="Search party, phone…" value="${esc(osQ)}" oninput="osQ=this.value;osRedrawTable()">
+      <select onchange="osCat=this.value;renderOutstanding()"><option value="">All categories</option>${cats.map(c=>`<option ${c===osCat?'selected':''}>${esc(c)}</option>`).join('')}</select>
+      <select onchange="osSort=this.value;renderOutstanding()"><option value="bal" ${osSort==='bal'?'selected':''}>Sort: Highest balance</option><option value="old" ${osSort==='old'?'selected':''}>Sort: Oldest due</option><option value="name" ${osSort==='name'?'selected':''}>Sort: Name A–Z</option><option value="pay" ${osSort==='pay'?'selected':''}>Sort: Last payment (oldest first)</option></select></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${bkt.map(([k,l])=>`<button class="chip-btn" style="${osBucket===k?'background:var(--steel);color:#fff':''}" onclick="osBucket='${k}';renderOutstanding()">${l}</button>`).join('')}</div>
+    <div id="osTable"></div>`;
+  osRedrawTable();
+}
+function osRedrawTable(){
+  const box=document.getElementById('osTable'); if(!box) return;
+  const D=osData(), m=fmtMoney, T=D.tot, f=v=>v>0.004?m(v):'<span style="color:var(--ink-faint)">–</span>';
+  box.innerHTML=`<div class="rp-card"><h3>Party-wise outstanding<span class="ct">${D.list.length}</span></h3><div class="rp-body rp-t"><table style="min-width:900px"><tr><th>Party</th><th class="r">Balance</th><th class="r">0–30</th><th class="r">31–60</th><th class="r">61–90</th><th class="r">90+</th><th class="r">Opening</th><th class="r">Billed</th><th class="r">Received</th><th>Last payment</th><th class="r">Oldest</th><th></th></tr>
+    ${D.list.length?D.list.map(x=>`<tr><td><a href="#" onclick="event.preventDefault();openLedger('${x.c.id}')" style="color:var(--ink);font-weight:700;text-decoration:none">${esc(x.c.name)}</a><div class="row-sub" style="margin:0">${esc(x.c.phone||'')}${x.c.category==='related'?' · Related':''}</div></td>
+      <td class="r"><b>${m(x.bal)}</b></td><td class="r">${f(x.b0)}</td><td class="r">${f(x.b30)}</td><td class="r">${f(x.b60)}</td><td class="r" style="${x.b90>0?'color:#c0392b;font-weight:700':''}">${f(x.b90)}</td><td class="r">${f(x.old)}</td><td class="r">${f(x.billed)}</td><td class="r">${f(x.received)}</td>
+      <td>${x.lastPay?fmtDate(x.lastPay)+'<div class="row-sub" style="margin:0">'+daysAgo(x.lastPay)+' days ago</div>':'<span style="color:var(--ink-faint)">Never</span>'}</td><td class="r">${x.oldest?x.oldest+' d':'–'}</td>
+      <td class="r" style="white-space:nowrap"><button class="chip-btn" onclick="openLedger('${x.c.id}')">Ledger</button>${osMode==='recv'?` <button class="chip-btn" style="background:var(--green);color:#fff" onclick="openPaymentForm('',{customerId:'${x.c.id}'})">+ Receive</button>`:''}</td></tr>`).join('')+`<tr class="tot"><td>Total (${D.list.length})</td><td class="r">${m(T.bal)}</td><td class="r">${m(T.b0)}</td><td class="r">${m(T.b30)}</td><td class="r">${m(T.b60)}</td><td class="r">${m(T.b90)}</td><td class="r">${m(T.old)}</td><td class="r">${m(T.billed)}</td><td class="r">${m(T.received)}</td><td></td><td></td><td></td></tr>`:`<tr><td colspan="12" class="muted">No outstanding balances match.</td></tr>`}</table></div></div>`;
+}
+function osRows(){const D=osData(),m=fmtMoney;return {D,head:['Party','Phone','Balance','0-30','31-60','61-90','90+','Opening','Billed','Received','Last payment','Oldest (days)'],rows:D.list.map(x=>[x.c.name,x.c.phone||'',m(x.bal),m(x.b0),m(x.b30),m(x.b60),m(x.b90),m(x.old),m(x.billed),m(x.received),x.lastPay?fmtDate(x.lastPay):'Never',x.oldest||0]),foot:['Total','',m(D.tot.bal),m(D.tot.b0),m(D.tot.b30),m(D.tot.b60),m(D.tot.b90),m(D.tot.old),m(D.tot.billed),m(D.tot.received),'','']};}
+function printOutstanding(){
+  const {D,head,rows,foot}=osRows(), n=SETTINGS.business_name||'Die Shop', t=osMode==='recv'?'Outstanding Receivables':'Outstanding Payables';
+  printDoc('DieShop '+t+' '+fmtDate(todayISO()).replace(/ /g,'-'),`<div class="top"><div><h1>${esc(n)}</h1><div class="muted">${t.toUpperCase()}</div></div><div class="r"><h2 style="font-size:17px;letter-spacing:.04em;">As on ${fmtDate(todayISO())}</h2><div class="muted">${D.list.length} part${D.list.length===1?'y':'ies'} · Total ${fmtMoney(D.tot.bal)}</div></div></div>`+repTable(head.filter((_,i)=>i!==1),rows.map(r=>r.filter((_,i)=>i!==1)),[1,2,3,4,5,6,7,10],foot.filter((_,i)=>i!==1))+`<div class="foot">Ageing is counted from bill date; payments are applied to the oldest bills first. Generated: ${new Date().toLocaleString('en-IN')}</div>`);
+}
+function exportOutstanding(){
+  const {head,rows,foot}=osRows(), nm='DieShop-Outstanding-'+todayISO();
+  if(typeof XLSX!=='undefined'){const ws=XLSX.utils.aoa_to_sheet([head,...rows,foot]);ws['!cols']=head.map((_,i)=>({wch:i?14:30}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Outstanding');XLSX.writeFile(wb,nm+'.xlsx');return;}
+  const csv='﻿'+[head,...rows,foot].map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=nm+'.csv';a.click();showToast('Downloaded as CSV.');
+}
 
 /* ===================== DELETED LOG (owner only) ===================== */
 let DELLOG=[], DELLOG_READY=false, delFilter='all', delFrom='', delTo='';
@@ -4269,7 +4352,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-13-e';
+const BUILD='2026-12-13-f';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
