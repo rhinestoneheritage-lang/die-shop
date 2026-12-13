@@ -1733,7 +1733,7 @@ function cutJobPick(){const j=JOBS.find(x=>x.id===document.getElementById('f_ord
 function cutSummary(list){
   if(!list.length) return '';
   const by={}, ops={}; let amt=0;
-  list.forEach(c=>{const t=c.cutType||'—'; by[t]=(by[t]||0)+(Number(c.qty)||0); const o=c.operator||'—'; ops[o]=(ops[o]||0)+(Number(c.qty)||0); amt+=(Number(c.rate)||0)*(Number(c.qty)||0);});
+  list.forEach(c=>{const t=c.cutType||'—'; by[t]=(by[t]||0)+(Number(c.qty)||0); const o=c.operator||'—'; ops[o]=(ops[o]||0)+(Number(c.qty)||0); amt+=cutAmt(c);});
   return `<div class="row-meta" style="margin:0 0 10px;gap:14px;">${Object.entries(by).map(([t,n])=>`<span><b>${esc(t)}:</b> ${n} pcs</span>`).join('')}${COLOURS.map(k=>[k,list.filter(c=>c.colour===k).reduce((x,c)=>x+(Number(c.qty)||0),0)]).filter(x=>x[1]).map(([k,n])=>`<span><b>${esc(k)} colour:</b> ${n}</span>`).join('')}${Object.entries(ops).map(([o,n])=>`<span>${esc(o)}: ${n}</span>`).join('')}<span class="fin"><b>Work value:</b> ${fmtMoney(r2(amt))}</span></div>`;
 }
 function openImgViewer(path){
@@ -1794,7 +1794,7 @@ function renderCutting(){
       <div class="row-meta">
         <span><b>Date:</b> ${fmtDate(c.date)}</span>
         ${c.operator?`<span><b>Operator:</b> ${esc(c.operator)}</span>`:''}
-        ${c.rate?`<span class="fin"><b>Rate:</b> ${fmtMoney(c.rate)} × ${c.qty} = <b>${fmtMoney(r2(c.rate*c.qty))}</b></span>`:''}
+        ${cutRate(c)?`<span class="fin"><b>Rate:</b> ${fmtMoney(cutRate(c))} × ${c.qty} = <b>${fmtMoney(cutAmt(c))}</b></span>`:''}
       </div>
       ${c.photo?`<div class="thumbs"><img class="thumb" data-path="${esc(c.photo)}" alt="die photo" onclick="openImgViewer('${esc(c.photo)}')"></div>`:''}
       ${c.notes?`<div class="row-meta" style="margin-top:4px;">${esc(c.notes)}</div>`:''}
@@ -1819,11 +1819,11 @@ function openCuttingForm(id){
     <div class="fsec">Work</div>
     <div class="field-row">
       <div class="field"><label for="f_date">Date</label><input id="f_date" type="date" value="${editing?editing.date:todayISO()}"></div>
-      <div class="field"><label for="f_qty">Qty cut *</label><div class="stepper"><button type="button" onclick="qtyStep(-1)" aria-label="Less">−</button><input id="f_qty" type="number" inputmode="numeric" min="1" value="${editing?editing.qty:1}" oninput="this.dataset.t='1'"><button type="button" onclick="qtyStep(1)" aria-label="More">+</button></div></div>
+      <div class="field"><label for="f_qty">Qty cut *</label><div class="stepper"><button type="button" onclick="qtyStep(-1)" aria-label="Less">−</button><input id="f_qty" type="number" inputmode="numeric" min="1" value="${editing?editing.qty:1}" oninput="this.dataset.t='1';cutPrice()"><button type="button" onclick="qtyStep(1)" aria-label="More">+</button></div></div>
     </div>
     <div class="field"><label>Die photo * ${editing&&editing.photo?'(a new photo replaces the old one)':''}</label><div class="team-actions"><span class="btn btn-ghost btn-sm filebtn">Camera<input type="file" accept="image/*" capture="environment" onchange="cutPhoto(this)"></span><span class="btn btn-ghost btn-sm filebtn">From gallery<input type="file" accept="image/*" onchange="cutPhoto(this)"></span></div><div id="cutPh" style="margin-top:6px;">${editing&&editing.photo?`<img class="thumb" data-path="${esc(editing.photo)}" alt="">`:''}</div></div>
     <div class="field"><label>Cutting type *</label>${chipPick('f_cutType',CUT_TYPES,editing&&editing.cutType||CUT_TYPES[0])}</div>
-    <div class="field"><label>Die colour *</label>${chipPick('f_colour',COLOURS,editing&&editing.colour||COLOURS[0])}</div>
+    <div class="field"><label>Die colour *</label>${chipPick('f_colour',COLOURS,editing&&editing.colour||COLOURS[0])}<div id="cutPriceBox" class="row-sub" style="margin-top:8px;font-size:13px"></div></div>
     <div class="fsec">Party &amp; job</div>
     <div class="field"><label for="f_customerId">Party * <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ New party</a></label><select id="f_customerId"><option value="">— Select party —</option>${PICK().map(c=>`<option value="${c.id}" ${editing&&editing.customerId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
     <div class="field"><label for="f_orderId">Job (optional)</label><select id="f_orderId" onchange="cutJobPick()"><option value="">No job</option>${JOBS.filter(o=>o.status!=='Closed'&&o.status!=='Delivered'||(editing&&editing.orderId===o.id)).map(o=>{const cu=CUSTOMERS.find(x=>x.id===o.customerId);return `<option value="${o.id}" ${editing&&editing.orderId===o.id?'selected':''}>${esc(o.jobNo)} — ${esc(cu?cu.name:'')}</option>`;}).join('')}</select></div>
@@ -1835,7 +1835,7 @@ function openCuttingForm(id){
     <div class="field"><label for="f_notes">Notes</label><textarea id="f_notes" rows="2">${esc(editing?.notes)}</textarea></div>
   `;
   document.getElementById('modalSaveBtn').onclick=()=>saveCutting(id);
-  openModal(true,true);
+  openModal(true,true); cutPrice();
 }
 async function saveCutting(id){
   const dieId=document.getElementById('f_dieId').value;
@@ -1863,7 +1863,7 @@ async function saveCutting(id){
     id:id||uid('cut'),
     date:document.getElementById('f_date').value||todayISO(),
     dieId, customerId, orderId, qty, cutType, colour, photo,
-    rate:editing&&editing.rate&&editing.cutType===cutType&&editing.customerId===customerId?editing.rate:rateFor(customerId,cutType),
+    rate:cutRateNow(customerId,cutType,colour),
     operator:document.getElementById('f_operator').value.trim(),
     notes:document.getElementById('f_notes').value.trim(),
     createdAt:editing?editing.createdAt:new Date().toISOString(),
@@ -2661,8 +2661,14 @@ let RATES=[];
 const CUT_TYPES=['Laser','CNC','Other'];
 const COLOURS=['Single','Double','Triple','4+ colour'];
 function chipPick(id,opts,sel){return `<input type="hidden" id="${id}" value="${esc(sel)}"><div class="chipset">${opts.map(o=>`<button type="button" class="chipx ${o===sel?'on':''}" onclick="chipSet('${id}',this)">${esc(o)}</button>`).join('')}</div>`;}
-function chipSet(id,b){document.getElementById(id).value=b.textContent;b.parentNode.querySelectorAll('.chipx').forEach(x=>x.classList.toggle('on',x===b));}
-function qtyStep(d){const q=document.getElementById('f_qty');q.value=Math.max(1,(parseInt(q.value,10)||0)+d);q.dataset.t='1';}
+function chipSet(id,b){document.getElementById(id).value=b.textContent;if(id==='f_colour'||id==='f_cutType')setTimeout(()=>{if(typeof cutPrice==='function')cutPrice();},0);b.parentNode.querySelectorAll('.chipx').forEach(x=>x.classList.toggle('on',x===b));}
+function qtyStep(d){const q=document.getElementById('f_qty');q.value=Math.max(1,(parseInt(q.value,10)||0)+d);q.dataset.t='1';if(document.getElementById('cutPriceBox'))cutPrice();}
+const COLOUR_RATE_DEF={'Single':300,'Double':500,'Triple':700,'4+ colour':0};
+function colourRate(v){let o=COLOUR_RATE_DEF;try{if(SETTINGS.colour_rates)o=Object.assign({},o,JSON.parse(SETTINGS.colour_rates));}catch(e){}return Number(o[v])||0;}
+function cutRateNow(pid,type,colour){const r=rateFor(pid,type);return r>0?r:colourRate(colour);}
+function cutRate(c){return Number(c.rate)||colourRate(c.colour);}
+function cutAmt(c){return r2(cutRate(c)*(Number(c.qty)||0));}
+function cutPrice(){const q=Math.max(0,parseInt((document.getElementById('f_qty')||{}).value,10)||0),pid=(document.getElementById('f_customerId')||{}).value||'',t=(document.getElementById('f_cutType')||{}).value||'',col=(document.getElementById('f_colour')||{}).value||'';const r=cutRateNow(pid,t,col),el=document.getElementById('cutPriceBox');if(el)el.innerHTML=r?`Rate <b>${fmtMoney(r)}</b> × ${q} = <b>${fmtMoney(r2(r*q))}</b>`:'No rate set for this colour';}
 const colourPlate=v=>v?`<span class="plate gray">${esc(v)} colour</span>`:'';
 async function fetchSettings(){
   const {data}=await sb.from('dieshop_settings').select('*');
@@ -3187,15 +3193,15 @@ function dayReport(d){
   const exps=EXPENSES.filter(e=>e.date===d);
   const expTotal=r2(exps.reduce((s,e)=>s+e.amount,0));
   const cutLog=CUTTING.filter(c=>c.date===d), designLog=DESIGNS.filter(x=>x.date===d), diesLog=DIES.filter(x=>x.date===d), diesMade=diesLog.reduce((s,x)=>s+(Number(x.qty)||1),0);
-  const cutLogQty=cutLog.reduce((s,c)=>s+(Number(c.qty)||0),0), designLogQty=designLog.reduce((s,x)=>s+(Number(x.qty)||1),0);
+  const cutLogAmt=r2(cutLog.reduce((s,c)=>s+cutAmt(c),0)), cutLogQty=cutLog.reduce((s,c)=>s+(Number(c.qty)||0),0), designLogQty=designLog.reduce((s,x)=>s+(Number(x.qty)||1),0);
   const pendingJobs=JOBS.filter(j=>j.status!=='Delivered');
   const pendingParties=PICK().map(c=>({name:c.name,bal:partyBalance(c)})).filter(x=>x.bal>0.004).sort((a,b)=>b.bal-a.bal);
-  return {d,cutLog,designLog,diesLog,diesMade,cutLogQty,designLogQty,jobs,T,byParty,byOp,delivered,invs,billed,pays,collected,modes,exps,expTotal,pendingJobs,pendingParties,pendingTotal:r2(pendingParties.reduce((s,x)=>s+x.bal,0))};
+  return {d,cutLog,cutLogAmt,designLog,diesLog,diesMade,cutLogQty,designLogQty,jobs,T,byParty,byOp,delivered,invs,billed,pays,collected,modes,exps,expTotal,pendingJobs,pendingParties,pendingTotal:r2(pendingParties.reduce((s,x)=>s+x.bal,0))};
 }
 function repTable(head,rows,right,foot){return `<table><tr>${head.map((x,i)=>`<th class="${right.includes(i)?'r':''}">${esc(x)}</th>`).join('')}</tr>${rows.length?rows.map(r=>`<tr>${r.map((x,i)=>`<td class="${right.includes(i)?'r':''}">${esc(String(x))}</td>`).join('')}</tr>`).join('')+(foot?`<tr class="tot">${foot.map((x,i)=>`<td class="${right.includes(i)?'r':''}">${esc(String(x))}</td>`).join('')}</tr>`:''):`<tr><td colspan="${head.length}" class="muted">Nothing recorded</td></tr>`}</table>`;}
 function repSections(R){
   const S=repSections0(R), m=fmtMoney, T=R.T;
-  const F={'Party-wise production':['Total',R.jobs.length,T.dies,m(T.design),m(T.cut),m(T.total)],'Operator-wise production':['Total',R.jobs.length,T.dies,m(T.design),m(T.cut),m(T.total)],'Die photos logged today':['Total','','','','',R.diesMade],'Today Work (today)':['Total','','','',R.cutLogQty],'Designs (today)':['Total','','',R.designLogQty],'Jobs':['Total','','','',m(T.total)],'Invoices':['Total','',m(R.billed)],'Collections':['Total','',m(R.collected)],'Expenses':['Total','','',m(R.expTotal)],'Pending balances (party)':['Total',m(R.pendingTotal)]};
+  const F={'Party-wise production':['Total',R.jobs.length,T.dies,m(T.design),m(T.cut),m(T.total)],'Operator-wise production':['Total',R.jobs.length,T.dies,m(T.design),m(T.cut),m(T.total)],'Die photos logged today':['Total','','','','',R.diesMade],'Today Work (today)':['Total','','','',R.cutLogQty,'',m(R.cutLogAmt)],'Designs (today)':['Total','','',R.designLogQty],'Jobs':['Total','','','',m(T.total)],'Invoices':['Total','',m(R.billed)],'Collections':['Total','',m(R.collected)],'Expenses':['Total','','',m(R.expTotal)],'Pending balances (party)':['Total',m(R.pendingTotal)]};
   S.forEach(s=>{if(F[s.t]&&s.rows.length) s.foot=F[s.t];});
   return S;
 }
@@ -3203,11 +3209,11 @@ function repSections0(R){
   const m=fmtMoney;
   const grpRows=(g)=>g.map(x=>[x.name,x.jobs,x.dies,m(x.design),m(x.cut),m(x.total)]);
   return [
-    {t:'Summary',head:['Item','Value'],rows:[['Jobs created',R.jobs.length],['Die photos logged',R.diesMade],['Dies cut (Today Work)',R.cutLogQty],['Designs made',R.designLogQty],['Dies (qty)',R.T.dies],['Designing income',m(R.T.design)],['Cutting income',m(R.T.cut)],['Other charges',m(R.T.other)],['Job value (total)',m(R.T.total)],['Delivered (status changed today)',R.delivered.length],['Invoices issued',R.invs.length+' · '+m(R.billed)],['Collection (payments received)',m(R.collected)],['Expenses',m(R.expTotal)],['Collection − Expenses',m(r2(R.collected-R.expTotal))],['Pending jobs (now)',R.pendingJobs.length],['Party pending balance (now)',m(R.pendingTotal)]],right:[1]},
+    {t:'Summary',head:['Item','Value'],rows:[['Jobs created',R.jobs.length],['Die photos logged',R.diesMade],['Dies cut (Today Work)',R.cutLogQty],['Today Work value',m(R.cutLogAmt)],['Designs made',R.designLogQty],['Dies (qty)',R.T.dies],['Designing income',m(R.T.design)],['Cutting income',m(R.T.cut)],['Other charges',m(R.T.other)],['Job value (total)',m(R.T.total)],['Delivered (status changed today)',R.delivered.length],['Invoices issued',R.invs.length+' · '+m(R.billed)],['Collection (payments received)',m(R.collected)],['Expenses',m(R.expTotal)],['Collection − Expenses',m(r2(R.collected-R.expTotal))],['Pending jobs (now)',R.pendingJobs.length],['Party pending balance (now)',m(R.pendingTotal)]],right:[1]},
     {t:'Party-wise production',head:['Party','Jobs','Dies','Designing','Cutting','Total'],rows:grpRows(R.byParty),right:[1,2,3,4,5]},
     {t:'Operator-wise production',head:['Operator','Jobs','Dies','Designing','Cutting','Total'],rows:grpRows(R.byOp),right:[1,2,3,4,5]},
     {t:'Die photos logged today',head:['Die no','Name','Party','Type','Colour','Qty'],rows:R.diesLog.map(x=>[x.dieNo,x.name,x.customerId?partyName(x.customerId):'—',x.prodType||'—',x.colour||'—',x.qty||1]),right:[5]},
-    {t:'Today Work (today)',head:['Die','Party','Type','Colour','Qty'],rows:R.cutLog.map(c=>{const dd=DIES.find(x=>x.id===c.dieId);return [dd?dd.dieNo:'—',partyName(c.customerId),c.cutType||'—',c.colour||'—',c.qty];}),right:[4]},
+    {t:'Today Work (today)',head:['Die','Party','Type','Colour','Qty','Rate','Amount'],rows:R.cutLog.map(c=>{const dd=DIES.find(x=>x.id===c.dieId);return [dd?dd.dieNo:'—',partyName(c.customerId),c.cutType||'—',c.colour||'—',c.qty,m(cutRate(c)),m(cutAmt(c))];}),right:[4,5,6]},
     {t:'Designs (today)',head:['Design','Designer','Party','Qty'],rows:R.designLog.map(x=>[x.designName,x.designerName||'—',partyName(x.customerId),x.qty||1]),right:[3]},
     {t:'Jobs',head:['Job','Party','Operator','Status','Value'],rows:R.jobs.map(j=>[j.jobNo,partyName(j.customerId),j.operator||'—',j.status,m(jobTotals(j).all)]),right:[4]},
     {t:'Invoices',head:['Invoice','Party','Total'],rows:R.invs.map(i=>[i.invoiceNo||i.id,partyName(i.customerId),m(i.total)]),right:[2]},
@@ -3218,7 +3224,7 @@ function repSections0(R){
   ];
 }
 function hisabItems(R){const out=[];R.jobs.forEach(j=>j.items.forEach(it=>{out.push({jobNo:j.jobNo,party:partyName(j.customerId),design:it.designName,size:it.dieSize,qty:it.qty,price:(Number(it.designingCharge)||0)+(Number(it.cuttingCharge)||0)+(Number(it.otherCharge)||0),path:(it.images[0]||{}).path||''});}));return out;}
-function hisabSummary(R){const kaam=R.T.total,mila=R.collected,kharcha=R.expTotal;return {kaam,mila,kharcha,baaki:r2(kaam-mila),bachat:r2(mila-kharcha)};}
+function hisabSummary(R){const kaam=r2(R.T.total+R.cutLogAmt),mila=R.collected,kharcha=R.expTotal;return {kaam,mila,kharcha,baaki:r2(kaam-mila),bachat:r2(mila-kharcha)};}
 function shiftRep(n){const d=new Date(repDate+'T00:00:00');d.setDate(d.getDate()+n);repDate=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());renderReports();}
 function repYesterday(){const d=new Date();d.setDate(d.getDate()-1);repDate=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());renderReports();}
 function repKpiData(R){
@@ -4261,7 +4267,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-13-c';
+const BUILD='2026-12-13-d';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
