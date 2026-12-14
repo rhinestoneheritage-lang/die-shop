@@ -683,6 +683,8 @@ select{min-height:44px;}
   <section class="section" id="sec-reports"></section>
   <section class="section" id="sec-expenses"></section>
   <section class="section" id="sec-partnership"></section>
+  <section class="section" id="sec-pnl"></section>
+  <section class="section" id="sec-stock"></section>
   <section class="section" id="sec-gallery"></section>
   <section class="section" id="sec-cutting"></section>
   <section class="section" id="sec-designs"></section>
@@ -727,6 +729,8 @@ const ICON = {
   expenses:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M16 14.5h2"/><path d="M6 6l9-3 2 3"/></svg>`,
   gallery:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>`,
   designs:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7-4-4-7 7-1 5z"/><path d="M15 8l1.5-1.5a2 2 0 013 3L18 11M3 21l4-1"/></svg>`,
+  pnl:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/></svg>`,
+  stock:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg>`,
   outstanding:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>`,
   accounts:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>`,
   team:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3 3 0 010 5.6M18.5 14.3c1.6.8 2.5 2.6 2.5 5.7"/></svg>`,
@@ -748,7 +752,7 @@ const ICON = {
 };
 
 /* ===================== STATE ===================== */
-let HIST=[], ACCOUNTS=[], AENT=[];
+let HIST=[], ACCOUNTS=[], AENT=[], CREDITS=[], STOCKI=[], STOCKM=[];
 let DIES=[], CUSTOMERS=[], ORDERS=[], MAINT=[], CUTTING=[], DESIGNS=[], PAYMENTS=[];
 let activeTab='dashboard';
 try{ const t=localStorage.getItem('dietrack:tab'); if(t) activeTab=t; }catch(e){}
@@ -759,6 +763,8 @@ const TABS=[
   {id:'invoices',label:'Invoices',icon:'payments'},
   {id:'reports',label:'Reports',icon:'reports'},
   {id:'expenses',label:'Expenses',icon:'expenses'},
+  {id:'pnl',label:'Profit & Loss',icon:'pnl'},
+  {id:'stock',label:'Stock',icon:'stock'},
   {id:'partnership',label:'Partnership',icon:'partnership'},
   {id:'gallery',label:'Gallery',icon:'gallery'},
   {id:'cutting',label:'Today Work',icon:'cutting'},
@@ -932,7 +938,8 @@ window.addEventListener('beforeunload',e=>{if(SYNC.pending>0){e.preventDefault()
     if(r&&r.error&&OQ.ok&&isNetErr(r.error)&&blob instanceof Blob){ try{ await OQ.put('blobs',{path,bucket:b,blob,opts}); BLOBN++; SYNC.queued=OPQ.size+BLOBN; syncUI(); return {data:{path},error:null}; }catch(e){} }
     return r; };}return s;};
 })();
-const COLS=['dies','customers','orders','maintenance','cutting','designs','payments','vtx'];
+const COLS=['dies','customers','orders','maintenance','cutting','designs','payments','vtx','creditnotes','stockitems','stockmoves'];
+const FIN_COLS=['creditnotes','stockitems','stockmoves'];
 let VTX=[];
 const FORM_COL={Die:'dies',Customer:'customers',Job:'jobs',Invoice:'invoices',Expense:'expenses',Capital:'capital',Drawing:'drawings',Order:'orders',Maint:'maintenance',Cutting:'cutting',Design:'designs',Payment:'payments'};
 let ME=null, READY=false, slow=false, subErr='', writing=0, CHAN=null, POLL=null;
@@ -946,17 +953,27 @@ const TABLES={
   payments:{table:'dieshop_payments',
     fromRow:r=>({id:r.id,customerId:r.party_id,date:r.pay_date,amount:Number(r.amount)||0,mode:r.mode,orderId:r.order_ref,invoiceId:r.invoice_id||'',accountId:r.account_id||'',notes:r.notes,createdAt:r.created_at,receiptNo:r.receipt_no||0,reference:r.reference||''}),
     toRow:o=>({id:o.id,party_id:o.customerId,pay_date:o.date,amount:Number(o.amount)||0,mode:o.mode||'Cash',order_ref:o.orderId||'',invoice_id:o.invoiceId||null,account_id:o.accountId||null,notes:o.notes||'',reference:o.reference||''})},
+  creditnotes:{table:'dieshop_credit_notes',
+    fromRow:r=>({id:r.id,noSeq:r.note_no||0,customerId:r.party_id,date:r.note_date,amount:Number(r.amount)||0,reason:r.reason||'',invoiceId:r.invoice_id||'',createdAt:r.created_at}),
+    toRow:o=>({id:o.id,party_id:o.customerId,note_date:o.date,amount:Number(o.amount)||0,reason:o.reason||'',invoice_id:o.invoiceId||null})},
+  stockitems:{table:'dieshop_stock_items',
+    fromRow:r=>({id:r.id,name:r.name,unit:r.unit||'pcs',minQty:Number(r.min_qty)||0,rate:Number(r.rate)||0,active:r.active!==false,notes:r.notes||'',createdAt:r.created_at}),
+    toRow:o=>({id:o.id,name:o.name,unit:o.unit||'pcs',min_qty:Number(o.minQty)||0,rate:Number(o.rate)||0,active:o.active!==false,notes:o.notes||''})},
+  stockmoves:{table:'dieshop_stock_moves',
+    fromRow:r=>({id:r.id,itemId:r.item_id,date:r.move_date,kind:r.kind,qty:Number(r.qty)||0,rate:Number(r.rate)||0,customerId:r.party_id||'',notes:r.notes||'',createdAt:r.created_at,by:r.updated_by_name||''}),
+    toRow:o=>({id:o.id,item_id:o.itemId,move_date:o.date,kind:o.kind,qty:Number(o.qty)||0,rate:Number(o.rate)||0,party_id:o.customerId||null,notes:o.notes||''})},
   vtx:{table:'dieshop_vendor_txn',
     fromRow:r=>({id:r.id,customerId:r.party_id,kind:r.kind,date:r.txn_date,ref:r.ref||'',amount:Number(r.amount)||0,mode:r.mode,accountId:r.account_id||'',notes:r.notes,createdAt:r.created_at}),
     toRow:o=>({id:o.id,party_id:o.customerId,kind:o.kind,account_id:o.accountId||null,txn_date:o.date,ref:o.ref||'',amount:Number(o.amount)||0,mode:o.mode||'Cash',notes:o.notes||''})}
 };
 
 function colName(key){return key.replace('dieshop:','');}
-function getArr(col){return {dies:DIES,customers:CUSTOMERS,orders:ORDERS,maintenance:MAINT,cutting:CUTTING,designs:DESIGNS,payments:PAYMENTS,vtx:VTX}[col];}
+function getArr(col){return {dies:DIES,customers:CUSTOMERS,orders:ORDERS,maintenance:MAINT,cutting:CUTTING,designs:DESIGNS,payments:PAYMENTS,vtx:VTX,creditnotes:CREDITS,stockitems:STOCKI,stockmoves:STOCKM}[col];}
 function assign(col,arr){
   if(col==='dies') DIES=arr; else if(col==='customers') CUSTOMERS=arr; else if(col==='orders') ORDERS=arr;
   else if(col==='maintenance') MAINT=arr; else if(col==='cutting') CUTTING=arr;
   else if(col==='designs') DESIGNS=arr; else if(col==='payments') PAYMENTS=arr; else if(col==='vtx') VTX=arr;
+  else if(col==='creditnotes') CREDITS=arr; else if(col==='stockitems') STOCKI=arr; else if(col==='stockmoves') STOCKM=arr;
 }
 function isOwner(){return !!ME&&ME.role==='owner';}
 function roleOf(){return ME?ME.role:'';}
@@ -965,8 +982,8 @@ function isManager(){return ['owner','partner'].includes(roleOf());}
 const ROLE_LABEL={owner:'Super Admin',partner:'Admin',accountant:'Accountant',designer:'Designer',operator:'Operator'};
 const ROLE_TABS={
   owner:null,
-  partner:['dashboard','jobs','invoices','reports','expenses','partnership','gallery','cutting','designs','payments','outstanding','accounts','customers','maintenance'],
-  accountant:['dashboard','jobs','invoices','reports','expenses','gallery','payments','outstanding','accounts','customers'],
+  partner:['dashboard','jobs','invoices','reports','expenses','pnl','stock','partnership','gallery','cutting','designs','payments','outstanding','accounts','customers','maintenance'],
+  accountant:['dashboard','jobs','invoices','reports','expenses','stock','gallery','payments','outstanding','accounts','customers'],
   designer:['dashboard','jobs','gallery','designs','customers'],
   operator:['cutting']};
 function tabAllowed(id){const a=ROLE_TABS[roleOf()];return a===null||(a&&a.includes(id))||(!ME);}
@@ -974,6 +991,7 @@ function firstTab(){const a=ROLE_TABS[roleOf()];return (a&&a.length)?a[0]:'dashb
 
 async function fetchCol(col){ await fetchCol0(col); applyPending(col); }
 async function fetchCol0(col){
+  if(FIN_COLS.includes(col)&&!canFinance()){ assign(col,[]); LAST[col]=LAST[col]||{}; META[col]=META[col]||{}; return; }
   const T=TABLES[col];
   if(T){
     const rows=[];
@@ -1062,6 +1080,9 @@ async function startData(){
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_parties'},p=>applyTableChange('customers',p))
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_payments'},p=>applyTableChange('payments',p))
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_vendor_txn'},p=>applyTableChange('vtx',p))
+    .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_credit_notes'},p=>applyTableChange('creditnotes',p))
+    .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_stock_items'},p=>applyTableChange('stockitems',p))
+    .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_stock_moves'},p=>applyTableChange('stockmoves',p))
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_jobs'},jobsChanged)
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_job_items'},jobsChanged)
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_job_images'},jobsChanged)
@@ -1648,7 +1669,8 @@ function waInvoice(id){
   if(!i.source){t+='\nReceived: '+fmtMoney(invPaid(i))+'\nBalance due: *'+fmtMoney(invDue(i))+'*';}
   t+='\n\nThank you!'; waSend(c.phone,t);
 }
-function partyBalance(c){return Math.round(((Number(c.openingBalance)||0)+partyBilled(c.id)-partyReceived(c.id))*100)/100;}
+function partyCredit(id){return CREDITS.filter(n=>n.customerId===id).reduce((a,n)=>a+(Number(n.amount)||0),0);}
+function partyBalance(c){return Math.round(((Number(c.openingBalance)||0)+partyBilled(c.id)-partyReceived(c.id)-partyCredit(c.id))*100)/100;}
 function balHtmlFor(c){const b=partyBalance(c);
   if(isVendor(c)){ if(b>0) return `<span class="overdue"><b>We owe:</b> ${fmtMoney(b)}</span>`; if(b<0) return `<span style="color:var(--green)"><b>Receivable from vendor:</b> ${fmtMoney(-b)}</span>`; return `<span><b>Payable:</b> ₹0</span>`; }
   return balHtml(b);}
@@ -1726,6 +1748,7 @@ function ledgerEntries(c){
   PAYMENTS.filter(p=>p.customerId===c.id).forEach(p=>{const inv=INVOICES.find(x=>x.id===p.invoiceId);rows.push({date:p.date,at:p.createdAt||'',label:'Payment ('+(p.mode||'')+')'+(inv?' - '+inv.invoiceNo:''),debit:0,credit:Number(p.amount)||0});});
   HIST.filter(h=>h.customerId===c.id).forEach(h=>rows.push({date:h.date,at:'',label:'Zybra receipt '+h.voucher+(h.mode?' ('+h.mode+')':''),debit:0,credit:h.amount}));
   VTX.filter(t=>t.customerId===c.id).forEach(t=>rows.push({date:t.date,at:t.createdAt||'',vid:t.id,label:(t.kind==='bill'?'Purchase bill'+(t.ref?' '+t.ref:''):'Payment diya ('+(t.mode||'')+')'),debit:t.kind==='bill'?t.amount:0,credit:t.kind==='pay'?t.amount:0}));
+  CREDITS.filter(n=>n.customerId===c.id).forEach(n=>rows.push({date:n.date,at:n.createdAt||'',cn:n.id,label:'Credit note '+cnNo(n)+(n.reason?' ('+n.reason+')':''),debit:0,credit:Number(n.amount)||0}));
   rows.sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.at||'').localeCompare(b.at||''));
   let run=Number(c.openingBalance)||0;
   rows.forEach(r=>{run=Math.round((run+r.debit-r.credit)*100)/100;r.balance=run;});
@@ -1742,10 +1765,11 @@ function openLedger(id){
       <div class="stat-plate"><div class="num">${fmtMoney(c.openingBalance)}</div><div class="lbl">Opening</div></div>
       <div class="stat-plate"><div class="num">${fmtMoney(partyBilled(id))}</div><div class="lbl">Billed</div></div>
       <div class="stat-plate"><div class="num">${fmtMoney(partyReceived(id))}</div><div class="lbl">Received</div></div>
+      ${partyCredit(id)>0?`<div class="stat-plate"><div class="num">${fmtMoney(partyCredit(id))}</div><div class="lbl">Credit notes</div></div>`:''}
       <div class="stat-plate accent"><div class="num">${fmtMoney(partyBalance(c))}</div><div class="lbl">Outstanding</div></div>
     </div>
     ${li?`<ul class="mini-list">${li}</ul>`:`<div class="empty-mini">No bills or payments yet.</div>`}
-    <button class="btn btn-ghost" onclick="openStatementOpts('${id}')">Statement · PDF / WhatsApp</button>`;
+    <button class="btn btn-ghost" onclick="openStatementOpts('${id}')">Statement · PDF / WhatsApp</button>${canFinance()&&!isVendor(c)?` <button class="btn btn-ghost" onclick="openCreditForm('','${id}')">+ Credit note</button>`:''}`;
   openModal();
   document.getElementById('modalSaveBtn').style.display='none';
 }
@@ -3257,7 +3281,7 @@ function renderInvoices(){
   el.innerHTML=`
     <div class="section-head">
       <div><div class="section-title">Invoices</div><div class="section-sub">${K.n} invoice${K.n===1?'':'s'} · Sales ${fmtMoney(K.billed)}</div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">${isManager()?`<button class="btn btn-ghost" onclick="openInvoiceImport()">Import (Excel)</button>`:''}<button class="btn btn-ghost" onclick="exportInvoices()">Export (Excel)</button><button class="btn btn-primary" onclick="openInvoiceForm()">${ICON.plus} New Invoice</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">${isManager()?`<button class="btn btn-ghost" onclick="openInvoiceImport()">Import (Excel)</button>`:''}${canFinance()?`<button class="btn btn-ghost" onclick="openCreditList()">Credit notes</button>`:''}<button class="btn btn-ghost" onclick="exportInvoices()">Export (Excel)</button><button class="btn btn-primary" onclick="openInvoiceForm()">${ICON.plus} New Invoice</button></div>
     </div>
     <div class="stat-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px;">
       <div class="stat-plate"><div class="num">${fmtMoney(K.billed)}</div><div class="lbl">Total Sales</div></div>
@@ -3655,7 +3679,7 @@ async function fetchFinance(){
 function booksStart(){return SETTINGS.books_start||'2026-12-10';}
 function monthFig(m){
   const bs=booksStart();
-  const billed=r2(INVOICES.filter(i=>i.status==='issued'&&!i.source&&(i.date||'')>=bs&&(i.date||'').startsWith(m)).reduce((s,i)=>s+i.subtotal-i.discountAmount,0));
+  const billed=r2(INVOICES.filter(i=>i.status==='issued'&&!i.source&&(i.date||'')>=bs&&(i.date||'').startsWith(m)).reduce((s,i)=>s+i.subtotal-i.discountAmount,0)-CREDITS.filter(n=>(n.date||'')>=bs&&(n.date||'').startsWith(m)).reduce((s,n)=>s+n.amount,0));
   const received=r2(PAYMENTS.filter(p=>(p.date||'')>=bs&&(p.date||'').startsWith(m)).reduce((s,p)=>s+(Number(p.amount)||0),0));
   const expenses=r2(EXPENSES.filter(e=>(e.date||'')>=bs&&(e.date||'').startsWith(m)).reduce((s,e)=>s+e.amount,0));
   const revenue=basisNow()==='received'?received:billed;
@@ -4365,6 +4389,238 @@ function exportOutstanding(){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=nm+'.csv';a.click();showToast('Downloaded as CSV.');
 }
 
+
+/* ===================== CREDIT NOTES ===================== */
+function cnNo(n){return 'CN-'+String(n.noSeq||0).padStart(4,'0');}
+let cnQ='';
+function openCreditList(){
+  document.getElementById('modalTitle').textContent='Credit notes';
+  document.getElementById('modalBody').innerHTML=`
+    <div class="login-hint" style="margin:0">A credit note reduces what a party owes you (sales return, rate difference, cancelled work). It shows in the ledger, statement, outstanding and in the profit figures.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="date-filter" style="flex:1;min-width:150px" type="search" placeholder="Search party or reason…" oninput="cnQ=this.value;cnRedraw()" value="${esc(cnQ)}"><button class="btn btn-primary btn-sm" onclick="openCreditForm('','')">+ New credit note</button></div>
+    <div id="cnList"></div>`;
+  openModal(true); document.getElementById('modalSaveBtn').style.display='none'; cnRedraw();
+}
+function cnRedraw(){
+  const box=document.getElementById('cnList'); if(!box) return; const q=cnQ.trim().toLowerCase();
+  const L=CREDITS.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.noSeq-a.noSeq)).filter(n=>!q||(partyName(n.customerId)+' '+n.reason+' '+cnNo(n)).toLowerCase().includes(q));
+  box.innerHTML=L.length?`<div class="row-sub" style="margin:6px 0">${L.length} credit note${L.length===1?'':'s'} · ${fmtMoney(L.reduce((a,n)=>a+n.amount,0))}</div>`+L.map(n=>`<div class="row-card"><div class="row-top"><div style="min-width:0"><div class="row-title">${cnNo(n)} · ${esc(partyName(n.customerId))}</div><div class="row-sub">${fmtDate(n.date)}${n.reason?' · '+esc(n.reason):''}${n.invoiceId?' · '+esc((INVOICES.find(i=>i.id===n.invoiceId)||{}).invoiceNo||''):''}</div></div><div style="text-align:right"><b>${fmtMoney(n.amount)}</b></div></div>
+    <div class="row-actions" style="justify-content:flex-end"><button class="chip-btn" onclick="printCredit('${n.id}')">Print</button><button class="chip-btn" onclick="openCreditForm('${n.id}','')">Edit</button>${isManager()?`<button class="chip-btn" style="color:var(--red)" onclick="deleteCredit('${n.id}')">Delete</button>`:''}</div></div>`).join(''):'<div class="empty-mini">No credit notes yet.</div>';
+}
+function cnParty(){
+  const pid=document.getElementById('f_customerId').value, sel=document.getElementById('cn_inv'); if(!sel) return; const cur=sel.dataset.cur||'';
+  const L=INVOICES.filter(i=>i.customerId===pid&&i.status==='issued').sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  sel.innerHTML='<option value="">— Not linked to a bill —</option>'+L.map(i=>`<option value="${i.id}" ${i.id===cur?'selected':''}>${esc(i.invoiceNo)} · ${fmtDate(i.date)} · ${fmtMoney(i.total)}</option>`).join('');
+  cnBal();
+}
+function cnBal(){
+  const pid=document.getElementById('f_customerId').value, c=CUSTOMERS.find(x=>x.id===pid), a=Number(document.getElementById('cn_amount').value)||0, box=document.getElementById('cn_bal'); if(!box) return;
+  box.textContent=c?'Current balance '+fmtMoney(partyBalance(c))+' → after this credit note '+fmtMoney(partyBalance(c)-a):'';
+}
+function openCreditForm(id,pid){
+  if(!canFinance()){return;}
+  const ed=id?CREDITS.find(n=>n.id===id):null; if(ed) pid=ed.customerId;
+  document.getElementById('modalTitle').textContent=ed?'Edit credit note '+cnNo(ed):'New credit note';
+  document.getElementById('modalBody').innerHTML=`
+    <div class="field"><label for="f_customerId">Party *</label><select id="f_customerId" onchange="cnParty()"><option value="">— Select party —</option>${PICK().map(c=>`<option value="${c.id}" ${c.id===pid?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field-row"><div class="field"><label for="cn_date">Date</label><input id="cn_date" type="date" value="${ed?ed.date:todayISO()}"></div>
+    <div class="field"><label for="cn_amount">Amount (₹) *</label><input id="cn_amount" type="number" inputmode="decimal" min="0" step="any" value="${ed?ed.amount:''}" oninput="cnBal()"></div></div>
+    <div class="field"><label for="cn_reason">Reason</label><input id="cn_reason" list="cn_reasons" value="${esc(ed?ed.reason:'')}" placeholder="e.g. Sales return"><datalist id="cn_reasons"><option>Sales return</option><option>Rate difference</option><option>Discount given later</option><option>Work cancelled</option><option>Billing mistake</option></datalist></div>
+    <div class="field"><label for="cn_inv">Against bill (optional)</label><select id="cn_inv" data-cur="${ed?ed.invoiceId:''}"></select></div>
+    <div class="row-sub" id="cn_bal"></div>`;
+  document.getElementById('modalSaveBtn').style.display='';
+  document.getElementById('modalSaveBtn').onclick=()=>saveCredit(id);
+  openModal(); cnParty();
+}
+async function saveCredit(id){
+  const pid=document.getElementById('f_customerId').value, amt=r2(document.getElementById('cn_amount').value), date=document.getElementById('cn_date').value||todayISO();
+  if(!pid){showToast('Select a party.',true);return;} if(!(amt>0)){showToast('Enter the amount.',true);return;}
+  const old=id?CREDITS.find(n=>n.id===id):null;
+  const obj={id:id||crypto.randomUUID(),noSeq:old?old.noSeq:0,customerId:pid,date,amount:amt,reason:document.getElementById('cn_reason').value.trim(),invoiceId:document.getElementById('cn_inv').value||'',createdAt:old?old.createdAt:new Date().toISOString()};
+  const i=CREDITS.findIndex(n=>n.id===id); if(i>-1) CREDITS[i]=obj; else CREDITS.push(obj);
+  if(await setList('dieshop:creditnotes',CREDITS)){ await fetchCol('creditnotes'); closeModal(); showToast('Credit note saved.'); renderAll(); if(!id){const n=CREDITS.find(x=>x.id===obj.id); if(n&&confirm('Print credit note '+cnNo(n)+' now?')) printCredit(n.id);} }
+}
+async function deleteCredit(id){
+  if(!confirm('Delete this credit note? The party balance will go back up.')) return;
+  CREDITS=CREDITS.filter(n=>n.id!==id);
+  if(await setList('dieshop:creditnotes',CREDITS)){showToast('Deleted.');renderAll();cnRedraw();}
+}
+function printCredit(id){
+  const n=CREDITS.find(x=>x.id===id); if(!n) return; const c=CUSTOMERS.find(x=>x.id===n.customerId), inv=INVOICES.find(i=>i.id===n.invoiceId);
+  printDoc('Credit note '+cnNo(n),`
+    ${bizHead('CREDIT NOTE',`<div class="muted">No: <b>${cnNo(n)}</b><br>Date: ${fmtDate(n.date)}</div>`)}
+    ${partyBlock(c)}
+    <table><thead><tr><th>Against bill</th><th>Reason</th><th class="r">Amount</th></tr></thead><tbody><tr><td>${inv?esc(inv.invoiceNo)+' ('+fmtDate(inv.date)+')':'—'}</td><td>${esc(n.reason||'—')}</td><td class="r">${fmtMoney(n.amount)}</td></tr></tbody></table>
+    <div class="tot"><div class="g"><span>Credit amount</span><span>${fmtMoney(n.amount)}</span></div></div>
+    <div class="words"><b>Amount in words:</b> ${esc(amtWords(n.amount))}</div>
+    <div class="muted">Balance of the party after this credit note: <b>${c?fmtMoney(partyBalance(c)):''}</b></div>
+    <div class="sign"><div class="line">Authorised signatory</div></div>`);
+}
+
+/* ===================== PROFIT & LOSS ===================== */
+let plFrom='', plTo='', plPreset='month';
+function plRange(k){
+  const t=todayISO(); plPreset=k;
+  if(k==='3m'){const d=new Date(t+'T00:00:00');d.setMonth(d.getMonth()-3);plFrom=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());plTo=t;}
+  else if(k==='all'){plFrom=booksStart();plTo=t;}
+  else if(k!=='custom'){[plFrom,plTo]=presetRange(k);}
+  renderPnl();
+}
+function plData(from,to){
+  const bs=booksStart(), f=from>bs?from:bs, inR=d=>(d||'')>=f&&(d||'')<=to;
+  const billed=r2(INVOICES.filter(i=>i.status==='issued'&&!i.source&&inR(i.date)).reduce((a,i)=>a+i.subtotal-i.discountAmount,0));
+  const credits=r2(CREDITS.filter(n=>inR(n.date)).reduce((a,n)=>a+n.amount,0));
+  const received=r2(PAYMENTS.filter(p=>inR(p.date)).reduce((a,p)=>a+(Number(p.amount)||0),0));
+  const ex=EXPENSES.filter(e=>inR(e.date)), expenses=r2(ex.reduce((a,e)=>a+e.amount,0));
+  const byCat=EXP_CATS.map(c=>({l:c.l,t:r2(ex.filter(e=>e.category===c.v).reduce((a,e)=>a+e.amount,0))})).filter(x=>x.t>0);
+  const other=r2(expenses-byCat.reduce((a,x)=>a+x.t,0)); if(other>0.004) byCat.push({l:'Other',t:other});
+  byCat.sort((a,b)=>b.t-a.t);
+  const netSales=r2(billed-credits), basis=basisNow(), revenue=basis==='received'?received:netSales, net=r2(revenue-expenses);
+  return {from:f,to,billed,credits,netSales,received,expenses,byCat,basis,revenue,net,margin:revenue>0?Math.round(net/revenue*1000)/10:0};
+}
+function plPrev(){const a=new Date(plFrom+'T00:00:00'),b=new Date(plTo+'T00:00:00'),days=Math.round((b-a)/86400000)+1,pe=new Date(a);pe.setDate(pe.getDate()-1);const ps=new Date(pe);ps.setDate(ps.getDate()-days+1);const f=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());return [f(ps),f(pe)];}
+function renderPnl(){
+  const el=document.getElementById('sec-pnl'); if(activeTab!=='pnl') return;
+  if(!READY){el.innerHTML=loadingBlock();return;}
+  if(!plFrom){[plFrom,plTo]=presetRange('month');}
+  const D=plData(plFrom,plTo), [pf,pt]=plPrev(), P=plData(pf,pt), m=fmtMoney;
+  const chg=P.net!==0?Math.round((D.net-P.net)/Math.abs(P.net)*100):null, aq=aqPct(), a=r2(D.net*aq/100), h=r2(D.net-a);
+  const mx=Math.max(1,...D.byCat.map(x=>x.t));
+  const chips=[['today','Today'],['week','This week'],['month','This month'],['lastmonth','Last month'],['3m','Last 3 months'],['fy','This FY'],['all','Since books start']];
+  el.innerHTML=`
+    <div class="rp-head"><div><div class="section-title">Profit &amp; Loss</div><div class="section-sub">${fmtDate(D.from)} to ${fmtDate(D.to)} · based on ${D.basis==='received'?'cash received':'billed (net of credit notes)'} · books start ${fmtDate(booksStart())}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" onclick="printPnl()">PDF / Print</button><button class="btn btn-primary btn-sm" onclick="exportPnl()">Excel</button></div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${chips.map(([k,l])=>`<button class="chip-btn" style="${plPreset===k?'background:var(--steel);color:#fff':''}" onclick="plRange('${k}')">${l}</button>`).join('')}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center"><input class="date-filter" type="date" value="${plFrom}" onchange="plFrom=this.value;plPreset='custom';renderPnl()"> <span>to</span> <input class="date-filter" type="date" value="${plTo}" onchange="plTo=this.value;plPreset='custom';renderPnl()"></div>
+    <div class="rp-kpis">
+      <div class="rp-k n"><div class="v">${m(D.revenue)}</div><div class="l">Revenue</div><div class="s">${D.basis==='received'?'cash received':'net sales'}</div></div>
+      <div class="rp-k a"><div class="v">${m(D.expenses)}</div><div class="l">Expenses</div></div>
+      <div class="rp-k ${D.net>=0?'g':'a'}"><div class="v">${m(D.net)}</div><div class="l">Net profit</div><div class="s">${D.margin}% margin${chg!==null?' · '+(chg>=0?'▲':'▼')+Math.abs(chg)+'% vs previous period':''}</div></div>
+      <div class="rp-k n"><div class="v">${m(D.received)}</div><div class="l">Cash received</div><div class="s">billed ${m(D.netSales)}</div></div>
+    </div>
+    <div class="rp-card"><h3>Income</h3><div class="rp-body rp-t"><table><tbody>
+      <tr><td>Billed (before tax, after discount)</td><td class="r">${m(D.billed)}</td></tr>
+      <tr><td>Less: credit notes</td><td class="r">${D.credits?'− '+m(D.credits):'–'}</td></tr>
+      <tr><td><b>Net sales</b></td><td class="r"><b>${m(D.netSales)}</b></td></tr>
+      <tr><td>Cash received (for reference)</td><td class="r">${m(D.received)}</td></tr></tbody></table></div></div>
+    <div class="rp-card"><h3>Expenses by category<span class="ct">${D.byCat.length}</span></h3><div class="rp-body rp-t"><table><tbody>
+      ${D.byCat.map(x=>`<tr><td>${esc(x.l)}<div style="height:6px;border-radius:3px;background:var(--surface-alt);margin-top:4px"><div style="height:6px;border-radius:3px;background:var(--steel);width:${x.t/mx*100}%"></div></div></td><td class="r">${m(x.t)}<div class="row-sub" style="margin:0">${D.expenses?Math.round(x.t/D.expenses*100):0}%</div></td></tr>`).join('')||'<tr><td colspan="2" class="muted">No expenses in this period.</td></tr>'}
+      <tr><td><b>Total expenses</b></td><td class="r"><b>${m(D.expenses)}</b></td></tr></tbody></table></div></div>
+    <div class="rp-card"><h3>Result</h3><div class="rp-body rp-t"><table><tbody>
+      <tr><td><b>Net profit (revenue − expenses)</b></td><td class="r"><b style="color:${D.net>=0?'var(--green)':'var(--red)'}">${m(D.net)}</b></td></tr>
+      ${isManager()?`<tr><td>Aquib ${aq}%</td><td class="r">${m(a)}</td></tr><tr><td>Hassan ${r2(100-aq)}%</td><td class="r">${m(h)}</td></tr>`:''}</tbody></table></div></div>
+    <div class="login-hint">Profit is counted only from ${fmtDate(booksStart())}. Salaries, rent and other costs must be entered in Expenses to show here.</div>`;
+}
+function plRows(){const D=plData(plFrom,plTo);const rows=[['Billed',D.billed],['Credit notes',-D.credits],['Net sales',D.netSales],['Cash received',D.received],...D.byCat.map(x=>['Expense: '+x.l,-x.t]),['Total expenses',-D.expenses],['Net profit',D.net]];return {D,rows};}
+function printPnl(){
+  const {D,rows}=plRows(), m=fmtMoney;
+  printDoc('Profit and Loss '+plFrom+' to '+plTo,`${bizHead('PROFIT &amp; LOSS',`<div class="muted">${fmtDate(D.from)} to ${fmtDate(D.to)}<br>Basis: ${D.basis==='received'?'cash received':'billed, net of credit notes'}</div>`)}
+    <table><thead><tr><th>Particulars</th><th class="r">Amount</th></tr></thead><tbody>
+    <tr><td>Billed sales</td><td class="r">${m(D.billed)}</td></tr><tr><td>Less: credit notes</td><td class="r">${D.credits?'− '+m(D.credits):'–'}</td></tr><tr><td><b>Net sales</b></td><td class="r"><b>${m(D.netSales)}</b></td></tr><tr><td>Cash received (reference)</td><td class="r">${m(D.received)}</td></tr>
+    <tr><td colspan="2"><b>Expenses</b></td></tr>${D.byCat.map(x=>`<tr><td>&nbsp;&nbsp;${esc(x.l)}</td><td class="r">${m(x.t)}</td></tr>`).join('')}<tr><td><b>Total expenses</b></td><td class="r"><b>${m(D.expenses)}</b></td></tr></tbody></table>
+    <div class="tot"><div><span>Revenue used</span><span>${m(D.revenue)}</span></div><div><span>Expenses</span><span>${m(D.expenses)}</span></div><div class="g"><span>${D.net>=0?'Net profit':'Net loss'}</span><span>${m(Math.abs(D.net))}</span></div></div>
+    ${isManager()?`<div class="words">Aquib ${aqPct()}%: <b>${m(r2(D.net*aqPct()/100))}</b> · Hassan ${r2(100-aqPct())}%: <b>${m(r2(D.net-D.net*aqPct()/100))}</b></div>`:''}`);
+}
+function exportPnl(){
+  const {D,rows}=plRows(), nm='DieShop-PnL-'+plFrom+'-to-'+plTo, data=[['Particulars','Amount (INR)'],...rows];
+  if(typeof XLSX!=='undefined'){const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=[{wch:36},{wch:16}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'P&L');XLSX.writeFile(wb,nm+'.xlsx');return;}
+  const csv='﻿'+data.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n'); const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=nm+'.csv';a.click();
+}
+
+/* ===================== STOCK ===================== */
+let stkQ='', stkLow=false;
+function stkQty(id){return Math.round(STOCKM.filter(m=>m.itemId===id).reduce((a,m)=>a+m.qty,0)*1000)/1000;}
+function stkRows(){return STOCKI.filter(i=>i.active).map(i=>{const q=stkQty(i.id);return {i,q,low:i.minQty>0&&q<=i.minQty,val:r2(Math.max(0,q)*i.rate)};}).sort((a,b)=>(b.low-a.low)||a.i.name.localeCompare(b.i.name));}
+function renderStock(){
+  const el=document.getElementById('sec-stock'); if(activeTab!=='stock') return;
+  if(!canFinance()){el.innerHTML='';return;}
+  if(!READY){el.innerHTML=loadingBlock();return;}
+  const all=stkRows(), q=stkQ.trim().toLowerCase(), L=all.filter(x=>(!q||x.i.name.toLowerCase().includes(q))&&(!stkLow||x.low));
+  const low=all.filter(x=>x.low).length, val=r2(all.reduce((a,x)=>a+x.val,0)), n3=v=>(Math.round(v*1000)/1000).toLocaleString('en-IN');
+  el.innerHTML=`
+    <div class="rp-head"><div><div class="section-title">Stock</div><div class="section-sub">Raw material and consumables · tap an item for its history</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="openStockMove('in','')">+ Stock in</button><button class="btn btn-ghost btn-sm" onclick="openStockMove('out','')">Stock out</button><button class="btn btn-ghost btn-sm" onclick="openStockItem('')">+ New item</button><button class="btn btn-ghost btn-sm" onclick="printStock()">Print</button></div></div>
+    <div class="rp-kpis"><div class="rp-k n"><div class="v">${all.length}</div><div class="l">Items</div></div><div class="rp-k ${low?'a':'g'}"><div class="v">${low}</div><div class="l">Low / finished</div></div><div class="rp-k n"><div class="v">${fmtMoney(val)}</div><div class="l">Stock value</div><div class="s">at last rate</div></div></div>
+    <div class="rp-nav" style="margin-bottom:10px"><input class="date-filter" style="flex:1;min-width:150px" type="search" placeholder="Search item…" value="${esc(stkQ)}" oninput="stkQ=this.value;renderStock()"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" ${stkLow?'checked':''} onchange="stkLow=this.checked;renderStock()"> Low only</label></div>
+    ${L.length?L.map(x=>`<div class="row-card" onclick="openStockHistory('${x.i.id}')" style="cursor:pointer"><div class="row-top"><div style="min-width:0"><div class="row-title">${esc(x.i.name)} ${x.low?'<span class="plate red">LOW</span>':''}</div><div class="row-sub">Min ${n3(x.i.minQty)} ${esc(x.i.unit)}${x.i.rate?' · last rate '+fmtMoney(x.i.rate):''}</div></div><div style="text-align:right"><b style="font-size:18px;${x.q<=0?'color:var(--red)':''}">${n3(x.q)}</b> <span class="row-sub" style="display:inline">${esc(x.i.unit)}</span><div class="row-sub" style="margin:0">${fmtMoney(x.val)}</div></div></div></div>`).join(''):`<div class="empty-state"><div class="et">${all.length?'No item matches.':'No stock items yet'}</div><div class="es">${all.length?'':'Tap “+ New item” to add stone, flock, sheet, blade… and then record Stock in / out.'}</div></div>`}`;
+}
+function openStockItem(id){
+  const ed=id?STOCKI.find(i=>i.id===id):null;
+  document.getElementById('modalTitle').textContent=ed?'Edit item':'New stock item';
+  document.getElementById('modalBody').innerHTML=`
+    <div class="field"><label for="si_name">Item name *</label><input id="si_name" value="${esc(ed?ed.name:'')}" placeholder="e.g. Flock sheet black"></div>
+    <div class="field-row"><div class="field"><label for="si_unit">Unit</label><input id="si_unit" list="si_units" value="${esc(ed?ed.unit:'pcs')}"><datalist id="si_units"><option>pcs</option><option>sheet</option><option>meter</option><option>kg</option><option>box</option><option>packet</option></datalist></div>
+    <div class="field"><label for="si_min">Alert when stock is at or below</label><input id="si_min" type="number" inputmode="decimal" min="0" step="any" value="${ed?ed.minQty:0}"></div></div>
+    <div class="field"><label for="si_rate">Last purchase rate (₹ per unit)</label><input id="si_rate" type="number" inputmode="decimal" min="0" step="any" value="${ed?ed.rate:0}"></div>
+    <div class="field"><label for="si_notes">Notes</label><input id="si_notes" value="${esc(ed?ed.notes:'')}"></div>
+    ${ed&&isManager()?`<button class="btn btn-ghost" onclick="stkArchive('${id}')">Remove item from list</button>`:''}`;
+  document.getElementById('modalSaveBtn').style.display=''; document.getElementById('modalSaveBtn').onclick=()=>saveStockItem(id); openModal();
+}
+async function saveStockItem(id){
+  const name=document.getElementById('si_name').value.trim(); if(!name){showToast('Item name is required.',true);return;}
+  const old=id?STOCKI.find(i=>i.id===id):null;
+  const o=Object.assign({},old||{},{id:id||crypto.randomUUID(),name,unit:document.getElementById('si_unit').value.trim()||'pcs',minQty:Number(document.getElementById('si_min').value)||0,rate:Number(document.getElementById('si_rate').value)||0,notes:document.getElementById('si_notes').value.trim(),active:true});
+  const i=STOCKI.findIndex(x=>x.id===id); if(i>-1) STOCKI[i]=o; else STOCKI.push(o);
+  if(await setList('dieshop:stockitems',STOCKI)){closeModal();showToast('Item saved.');renderAll();}
+}
+async function stkArchive(id){
+  if(!confirm('Remove this item from the stock list? Its history stays in the database.')) return;
+  const it=STOCKI.find(i=>i.id===id); if(!it) return; it.active=false;
+  if(await setList('dieshop:stockitems',STOCKI)){closeModal();showToast('Item removed.');renderAll();}
+}
+function stkMoveHint(){
+  const id=document.getElementById('sm_item').value, k=document.getElementById('sm_kind').value, it=STOCKI.find(i=>i.id===id), box=document.getElementById('sm_hint'); if(!box) return;
+  const q=it?stkQty(id):0; box.textContent=it?'In stock now: '+q+' '+it.unit:''; 
+  document.getElementById('sm_rate_w').style.display=(k==='in')?'':'none';
+  document.getElementById('sm_qty_l').textContent=k==='adjust'?'Counted quantity (physically in stock) *':'Quantity *';
+  if(k==='in'&&it&&!document.getElementById('sm_rate').value) document.getElementById('sm_rate').value=it.rate||'';
+}
+function openStockMove(kind,itemId){
+  if(!STOCKI.some(i=>i.active)){showToast('Add a stock item first.',true);openStockItem('');return;}
+  document.getElementById('modalTitle').textContent='Stock movement';
+  document.getElementById('modalBody').innerHTML=`
+    <div class="field"><label for="sm_item">Item *</label><select id="sm_item" onchange="stkMoveHint()">${STOCKI.filter(i=>i.active).sort((a,b)=>a.name.localeCompare(b.name)).map(i=>`<option value="${i.id}" ${i.id===itemId?'selected':''}>${esc(i.name)} (${esc(i.unit)})</option>`).join('')}</select><div class="row-sub" id="sm_hint"></div></div>
+    <div class="field"><label>Type</label>${chipPick('sm_kind',['in','out','adjust'],kind||'in').replace(/>in</g,'>in<')}<div class="row-sub">in = bought / received · out = used / issued · adjust = after physical count</div></div>
+    <div class="field-row"><div class="field"><label for="sm_qty" id="sm_qty_l">Quantity *</label><input id="sm_qty" type="number" inputmode="decimal" min="0" step="any"></div>
+    <div class="field" id="sm_rate_w"><label for="sm_rate">Rate (₹ per unit)</label><input id="sm_rate" type="number" inputmode="decimal" min="0" step="any"></div></div>
+    <div class="field"><label for="sm_date">Date</label><input id="sm_date" type="date" value="${todayISO()}"></div>
+    <div class="field"><label for="sm_note">Note (supplier, job, reason)</label><input id="sm_note"></div>`;
+  document.getElementById('modalSaveBtn').style.display=''; document.getElementById('modalSaveBtn').onclick=saveStockMove; openModal(); stkMoveHint();
+}
+const _chipSet0=chipSet; chipSet=function(id,b){_chipSet0(id,b); if(id==='sm_kind') setTimeout(stkMoveHint,0);};
+async function saveStockMove(){
+  const itemId=document.getElementById('sm_item').value, kind=document.getElementById('sm_kind').value, v=Number(document.getElementById('sm_qty').value), date=document.getElementById('sm_date').value||todayISO();
+  const it=STOCKI.find(i=>i.id===itemId); if(!it) return;
+  if(!isFinite(v)||v<0||(kind!=='adjust'&&!(v>0))){showToast('Enter a valid quantity.',true);return;}
+  let qty=kind==='in'?v:kind==='out'?-v:Math.round((v-stkQty(itemId))*1000)/1000;
+  if(qty===0){showToast('Counted quantity matches the stock. Nothing to adjust.');closeModal();return;}
+  if(kind==='out'&&stkQty(itemId)+qty<0&&!confirm('Stock will go below zero ('+(stkQty(itemId)+qty)+' '+it.unit+'). Save anyway?')) return;
+  const rate=kind==='in'?(Number(document.getElementById('sm_rate').value)||0):0;
+  STOCKM.push({id:crypto.randomUUID(),itemId,date,kind,qty,rate,customerId:'',notes:document.getElementById('sm_note').value.trim(),createdAt:new Date().toISOString()});
+  if(rate>0&&rate!==it.rate){it.rate=rate; await setList('dieshop:stockitems',STOCKI);}
+  if(await setList('dieshop:stockmoves',STOCKM)){closeModal();showToast('Stock updated.');renderAll();}
+}
+function openStockHistory(id){
+  const it=STOCKI.find(i=>i.id===id); if(!it) return; const L=STOCKM.filter(m=>m.itemId===id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||''));
+  document.getElementById('modalTitle').textContent=it.name;
+  document.getElementById('modalBody').innerHTML=`
+    <div class="plate-grid" style="margin:0"><div class="stat-plate accent"><div class="num">${stkQty(id)} ${esc(it.unit)}</div><div class="lbl">In stock</div></div><div class="stat-plate"><div class="num">${it.minQty} ${esc(it.unit)}</div><div class="lbl">Alert level</div></div><div class="stat-plate"><div class="num">${fmtMoney(it.rate)}</div><div class="lbl">Last rate</div></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="openStockMove('in','${id}')">+ Stock in</button><button class="btn btn-ghost btn-sm" onclick="openStockMove('out','${id}')">Stock out</button><button class="btn btn-ghost btn-sm" onclick="openStockMove('adjust','${id}')">Count / adjust</button><button class="btn btn-ghost btn-sm" onclick="openStockItem('${id}')">Edit item</button></div>
+    ${L.length?`<ul class="mini-list">${L.map(m=>`<li><span class="mtitle">${fmtDate(m.date)} · ${m.kind==='in'?'Stock in':m.kind==='out'?'Stock out':'Adjusted'}${m.notes?' · '+esc(m.notes):''}<br><span style="font-weight:400;color:var(--ink-faint);font-size:12px">${esc(m.by||'')}${m.rate?' · @ '+fmtMoney(m.rate):''}</span></span><span style="font-weight:700;color:${m.qty>=0?'var(--green)':'var(--red)'}">${m.qty>0?'+':''}${m.qty}</span>${isManager()?` <a href="#" onclick="event.preventDefault();stkDelMove('${m.id}','${id}')" style="font-size:12px;color:var(--red)">delete</a>`:''}</li>`).join('')}</ul>`:'<div class="empty-mini">No movements yet.</div>'}`;
+  openModal(); document.getElementById('modalSaveBtn').style.display='none';
+}
+async function stkDelMove(mid,iid){
+  if(!confirm('Delete this stock entry?')) return; STOCKM=STOCKM.filter(m=>m.id!==mid);
+  if(await setList('dieshop:stockmoves',STOCKM)){showToast('Deleted.');renderAll();openStockHistory(iid);}
+}
+function printStock(){
+  const R=stkRows(), val=r2(R.reduce((a,x)=>a+x.val,0));
+  printDoc('Stock report '+todayISO(),`${bizHead('STOCK REPORT',`<div class="muted">As on ${fmtDate(todayISO())}</div>`)}
+    <table><thead><tr><th>Item</th><th class="r">In stock</th><th>Unit</th><th class="r">Alert at</th><th class="r">Last rate</th><th class="r">Value</th></tr></thead><tbody>${R.map(x=>`<tr><td>${esc(x.i.name)}${x.low?' <b style="color:#b42318">(LOW)</b>':''}</td><td class="r">${x.q}</td><td>${esc(x.i.unit)}</td><td class="r">${x.i.minQty}</td><td class="r">${x.i.rate?fmtMoney(x.i.rate):''}</td><td class="r">${fmtMoney(x.val)}</td></tr>`).join('')}</tbody></table>
+    <div class="tot"><div class="g"><span>Total stock value</span><span>${fmtMoney(val)}</span></div></div>`);
+}
+const _ra5=renderAll; renderAll=function(){ _ra5(); renderPnl(); renderStock(); };
+
 /* ===================== DELETED LOG (owner only) ===================== */
 let DELLOG=[], DELLOG_READY=false, delFilter='all', delFrom='', delTo='';
 const DEL_LABEL={dieshop_dies:'Die entry',dieshop_cutting:'Work entry',dieshop_designs:'Design',dieshop_invoices:'Invoice',dieshop_payments:'Payment',dieshop_parties:'Party',dieshop_jobs:'Job',dieshop_expenses:'Expense',dieshop_capital:'Capital',dieshop_drawings:'Drawing',dieshop_vendor_txn:'Vendor entry'};
@@ -4717,7 +4973,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-14-d';
+const BUILD='2026-12-15-a';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
