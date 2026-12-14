@@ -1570,14 +1570,77 @@ async function deleteVtx(id){
 function waNum(p){let d=String(p||'').replace(/\D/g,''); if(d.length===11&&d[0]==='0') d=d.slice(1); if(d.length===10) d='91'+d; return d.length>=11?d:'';}
 function waSend(phone,text){const n=waNum(phone); if(!n){showToast('This party has no valid phone number.',true);return;} window.open('https://wa.me/'+n+'?text='+encodeURIComponent(text),'_blank');}
 function waBiz(){return SETTINGS.business_name||'Die Shop';}
-function waRemind(id){
+/* ----- payment reminders (WhatsApp) ----- */
+const REMIND_TPL_DEF="Namaste {name} ji 🙏\n{biz} ki taraf se payment reminder.\n\nAapka kul baaki: *{balance}*\n{oldest}\n{bills}\nKripya jaldi payment kar dein. Dhanyawad!";
+function remindTpl(){return (SETTINGS.remind_tpl&&SETTINGS.remind_tpl.trim())||REMIND_TPL_DEF;}
+function remindLog(){let o={}; try{o=JSON.parse(SETTINGS.remind_log||'{}')||{};}catch(e){} try{const l=JSON.parse(localStorage.getItem('dietrack:rlog')||'{}'); Object.keys(l).forEach(k=>{if(!o[k]||l[k]>o[k]) o[k]=l[k];});}catch(e){} return o;}
+function remindDays(id){const d=remindLog()[id]; return d?daysAgo(d):null;}
+async function setSetting(key,val){
+  try{ const {error}=await sb.from('dieshop_settings').upsert({key,value:val,updated_at:new Date().toISOString()},{onConflict:'key'}); if(error) throw error; SETTINGS[key]=val; return true; }
+  catch(e){ return false; }
+}
+async function markReminded(id){
+  const o=remindLog(); o[id]=todayISO();
+  try{localStorage.setItem('dietrack:rlog',JSON.stringify(o));}catch(e){}
+  if(!(await setSetting('remind_log',JSON.stringify(o)))) SETTINGS.remind_log=JSON.stringify(o);
+}
+function remindMsg(c,tpl){
+  const A=partyAgeing(c), b=partyBalance(c);
+  const open=INVOICES.filter(i=>i.customerId===c.id&&i.status==='issued'&&invDue(i)>0).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  const bills=open.length?'Pending bills:\n'+open.slice(0,8).map(i=>'• '+i.invoiceNo+' ('+fmtDate(i.date)+') — '+fmtMoney(invDue(i))).join('\n')+(open.length>8?'\n…aur '+(open.length-8)+' bills':'')+'\n':'';
+  const oldest=A.oldest>30?'Sabse purana bill '+A.oldest+' din purana hai.':'';
+  return (tpl||remindTpl()).replace(/\{name\}/g,c.name).replace(/\{biz\}/g,waBiz()).replace(/\{balance\}/g,fmtMoney(b)).replace(/\{oldest\}/g,oldest).replace(/\{bills\}/g,bills).replace(/\n{3,}/g,'\n\n').trim();
+}
+async function waRemind(id,quiet){
   const c=CUSTOMERS.find(x=>x.id===id); if(!c) return; const b=partyBalance(c);
   if(b<=0){showToast('This party has no balance due.');return;}
-  const open=INVOICES.filter(i=>i.customerId===id&&i.status==='issued'&&invDue(i)>0).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
-  let t='Hello '+c.name+',\n'+waBiz()+' — a gentle reminder: your total balance due is *'+fmtMoney(b)+'*.';
-  if(open.length) t+='\n\nPending bills:\n'+open.slice(0,10).map(i=>'• '+i.invoiceNo+' ('+fmtDate(i.date)+') — '+fmtMoney(invDue(i))).join('\n');
-  t+='\n\nKindly make the payment at the earliest. Thank you!';
-  waSend(c.phone,t);
+  if(!waNum(c.phone)){showToast('This party has no valid phone number.',true);return;}
+  const d=remindDays(id);
+  if(!quiet&&d!==null&&d<=2&&!confirm(c.name+' ko '+(d===0?'aaj hi':d+' din pehle')+' reminder bheja tha. Phir bhejna hai?')) return;
+  waSend(c.phone,remindMsg(c));
+  await markReminded(id);
+  if(activeTab==='outstanding') osRedrawTable();
+  if(document.getElementById('rmList')) rmRedraw();
+}
+function remBtn(x){
+  if(osMode!=='recv'||!waNum(x.c.phone)) return '';
+  const d=remindDays(x.c.id);
+  return ` <button class="chip-btn" style="background:#1fa855;color:#fff" onclick="waRemind('${x.c.id}')">Remind${d!==null?' · '+(d===0?'today':d+'d'):''}</button>`;
+}
+let rmOnly30=true;
+function rmItems(){return CUSTOMERS.filter(c=>!isVendor(c)).map(partyAgeing).filter(x=>x.bal>0.004&&waNum(x.c.phone)&&(!rmOnly30||x.oldest>30||x.b30+x.b60+x.b90>0.004)).sort((a,b)=>b.oldest-a.oldest||b.bal-a.bal);}
+function rmRedraw(){
+  const box=document.getElementById('rmList'); if(!box) return; const L=rmItems();
+  box.innerHTML=L.length?L.map(x=>{const d=remindDays(x.c.id);return `<div class="row-card"><div class="row-top"><div style="min-width:0"><div class="row-title">${esc(x.c.name)}</div><div class="row-sub">${esc(x.c.phone||'')} · oldest ${x.oldest?x.oldest+' days':'—'}${d!==null?' · reminded '+(d===0?'today':d+' d ago'):''}</div></div><div style="text-align:right"><b>${fmtMoney(x.bal)}</b></div></div>
+    <div class="row-actions" style="justify-content:flex-end"><button class="chip-btn" style="background:${d===0?'var(--steel)':'#1fa855'};color:#fff" onclick="waRemind('${x.c.id}')">${d===0?'Sent ✓ (again)':'Send on WhatsApp'}</button></div></div>`;}).join(''):'<div class="empty-mini">No party matches. Everyone is within 30 days, or has no phone number.</div>';
+  const t=document.getElementById('rmCount'); if(t) t.textContent=L.length+' part'+(L.length===1?'y':'ies')+' · '+fmtMoney(L.reduce((a,x)=>a+x.bal,0));
+}
+function openRemindList(){
+  document.getElementById('modalTitle').textContent='Payment reminders';
+  document.getElementById('modalBody').innerHTML=`
+    <div class="login-hint" style="margin:0">WhatsApp opens with the message ready for each party. Tap Send in WhatsApp, come back here, and tap the next one. Nothing is sent automatically.</div>
+    <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" ${rmOnly30?'checked':''} onchange="rmOnly30=this.checked;rmRedraw()"> Only parties with bills older than 30 days</label>
+    <div class="row-sub" id="rmCount"></div>
+    <div id="rmList"></div>
+    ${isManager()?`<button class="btn btn-ghost" onclick="openRemindTpl()">Edit message</button>`:''}`;
+  openModal(); document.getElementById('modalSaveBtn').style.display='none'; rmRedraw();
+}
+function remindPreview(){
+  const t=document.getElementById('rt_text'); if(!t) return;
+  const c=CUSTOMERS.filter(x=>!isVendor(x)&&partyBalance(x)>0)[0]||{id:'x',name:'Sample Party'};
+  const box=document.getElementById('rt_prev'); box.textContent=c.id==='x'?t.value.replace(/\{name\}/g,'Sample Party').replace(/\{biz\}/g,waBiz()).replace(/\{balance\}/g,'₹12,000').replace(/\{oldest\}/g,'').replace(/\{bills\}/g,''):remindMsg(c,t.value);
+}
+function openRemindTpl(){
+  document.getElementById('modalTitle').textContent='Reminder message';
+  document.getElementById('modalBody').innerHTML=`
+    <div class="field"><label for="rt_text">Message</label><textarea id="rt_text" rows="9" oninput="remindPreview()">${esc(remindTpl())}</textarea>
+    <div class="login-hint" style="margin-top:4px">Use: <b>{name}</b> party name · <b>{biz}</b> your business name · <b>{balance}</b> total due · <b>{oldest}</b> oldest bill note · <b>{bills}</b> pending bill list. *text* makes WhatsApp bold.</div></div>
+    <div class="lab" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint)">Preview</div>
+    <pre id="rt_prev" style="white-space:pre-wrap;background:var(--surface-alt);padding:10px;border-radius:8px;font-family:inherit;font-size:13px"></pre>
+    <button class="btn btn-ghost" onclick="document.getElementById('rt_text').value=REMIND_TPL_DEF;remindPreview()">Reset to default</button>`;
+  document.getElementById('modalSaveBtn').style.display='';
+  document.getElementById('modalSaveBtn').onclick=async()=>{ const v=document.getElementById('rt_text').value; if(!v.trim()){showToast('Message cannot be empty.',true);return;} if(await setSetting('remind_tpl',v)){closeModal();showToast('Reminder message saved.');}else showToast('Could not save. Check your internet.',true); };
+  openModal(); remindPreview();
 }
 function waInvoice(id){
   const i=INVOICES.find(x=>x.id===id); if(!i) return; const c=CUSTOMERS.find(x=>x.id===i.customerId); if(!c) return;
@@ -1682,7 +1745,7 @@ function openLedger(id){
       <div class="stat-plate accent"><div class="num">${fmtMoney(partyBalance(c))}</div><div class="lbl">Outstanding</div></div>
     </div>
     ${li?`<ul class="mini-list">${li}</ul>`:`<div class="empty-mini">No bills or payments yet.</div>`}
-    <button class="btn btn-ghost" onclick="printStatement('${id}')">Statement print / PDF</button>`;
+    <button class="btn btn-ghost" onclick="openStatementOpts('${id}')">Statement · PDF / WhatsApp</button>`;
   openModal();
   document.getElementById('modalSaveBtn').style.display='none';
 }
@@ -3089,16 +3152,61 @@ function printReceipt(pid){
     <div style="display:flex;justify-content:space-between;margin-top:56px;font-size:12px;color:#5b6475"><div style="border-top:1px solid #999;padding-top:4px;min-width:150px;text-align:center">Receiver's signature</div><div style="border-top:1px solid #999;padding-top:4px;min-width:170px;text-align:center">Authorised signatory</div></div>
     <div class="foot">Thank you for your payment. This is a computer generated receipt.</div>`);
 }
-function printStatement(cid){
-  const c=CUSTOMERS.find(x=>x.id===cid); if(!c) return;
-  const rows=ledgerEntries(c).map(r=>`<tr><td>${fmtDate(r.date)}</td><td>${esc(r.label)}</td><td class="r">${r.debit?fmtMoney(r.debit):''}</td><td class="r">${r.credit?fmtMoney(r.credit):''}</td><td class="r">${fmtMoney(r.balance)}</td></tr>`).join('');
+function stmCalc(c,from,to){
+  const all=ledgerEntries(c), inR=r=>(!from||(r.date||'')>=from)&&(!to||(r.date||'')<=to);
+  const before=from?all.filter(r=>(r.date||'')<from):[];
+  const opening=from?(before.length?before[before.length-1].balance:Number(c.openingBalance)||0):Number(c.openingBalance)||0;
+  const rows=all.filter(inR);
+  const billed=r2(rows.reduce((a,r)=>a+r.debit,0)), received=r2(rows.reduce((a,r)=>a+r.credit,0));
+  const closing=rows.length?rows[rows.length-1].balance:opening;
+  return {rows,opening,billed,received,closing};
+}
+let STM={id:'',from:'',to:''};
+function stmRange(k){
+  const t=todayISO(); let f='',e='';
+  if(k==='month'||k==='lastmonth'||k==='fy'){[f,e]=presetRange(k);}
+  else if(k==='3m'){const d=new Date(t+'T00:00:00');d.setMonth(d.getMonth()-3);f=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());e=t;}
+  document.getElementById('sm_from').value=f; document.getElementById('sm_to').value=e; stmSum();
+}
+function stmSum(){
+  const c=CUSTOMERS.find(x=>x.id===STM.id); if(!c) return;
+  STM.from=document.getElementById('sm_from').value; STM.to=document.getElementById('sm_to').value;
+  const r=stmCalc(c,STM.from,STM.to), m=fmtMoney;
+  document.getElementById('sm_sum').innerHTML=`<div class="stat-plate"><div class="num">${m(r.opening)}</div><div class="lbl">Opening</div></div><div class="stat-plate"><div class="num">${m(r.billed)}</div><div class="lbl">Billed</div></div><div class="stat-plate"><div class="num">${m(r.received)}</div><div class="lbl">Received</div></div><div class="stat-plate accent"><div class="num">${m(r.closing)}</div><div class="lbl">Closing</div></div>`;
+}
+function openStatementOpts(id){
+  const c=CUSTOMERS.find(x=>x.id===id); if(!c) return; STM={id,from:'',to:''};
+  document.getElementById('modalTitle').textContent='Statement';
+  document.getElementById('modalBody').innerHTML=`
+    <div><div class="row-title">${esc(c.name)}</div><div class="row-sub">${esc(c.phone||'')}</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${[['','All time'],['month','This month'],['lastmonth','Last month'],['3m','Last 3 months'],['fy','This financial year']].map(([k,l])=>`<button type="button" class="chip-btn" onclick="stmRange('${k}')">${l}</button>`).join('')}</div>
+    <div class="field-row"><div class="field"><label for="sm_from">From</label><input id="sm_from" type="date" onchange="stmSum()"></div><div class="field"><label for="sm_to">To</label><input id="sm_to" type="date" onchange="stmSum()"></div></div>
+    <div class="plate-grid" id="sm_sum" style="margin:0"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" onclick="stmSum();printStatement('${id}',STM.from,STM.to)">Print / Save PDF</button>${waNum(c.phone)?`<button class="btn btn-ghost" style="background:#1fa855;color:#fff;border-color:#1fa855" onclick="stmSum();waStatement('${id}',STM.from,STM.to)">Send on WhatsApp</button>`:''}</div>`;
+  openModal(); document.getElementById('modalSaveBtn').style.display='none'; stmSum();
+}
+function waStatement(cid,from,to){
+  const c=CUSTOMERS.find(x=>x.id===cid); if(!c) return; const r=stmCalc(c,from,to), m=fmtMoney, last=r.rows.slice(-8);
+  const per=(from||to)?(from?fmtDate(from):'start')+' to '+(to?fmtDate(to):fmtDate(todayISO())):'till '+fmtDate(todayISO());
+  let t='Namaste '+c.name+' ji 🙏\n'+waBiz()+' — Account statement ('+per+')\n\nOpening: '+m(r.opening)+'\nBilled: '+m(r.billed)+'\nReceived: '+m(r.received)+'\n*Closing balance: '+m(r.closing)+'*';
+  if(last.length) t+='\n\nRecent entries:\n'+last.map(x=>'• '+fmtDate(x.date)+' '+x.label+' — '+(x.debit?'+'+m(x.debit):'-'+m(x.credit))).join('\n');
+  t+='\n\nDhanyawad!'; waSend(c.phone,t);
+}
+function printStatement(cid,from,to){
+  const c=CUSTOMERS.find(x=>x.id===cid); if(!c) return; from=from||''; to=to||'';
+  const R=stmCalc(c,from,to), m=fmtMoney, A=partyAgeing(c);
+  const rows=R.rows.map(r=>`<tr><td>${fmtDate(r.date)}</td><td>${esc(r.label)}</td><td class="r">${r.debit?m(r.debit):''}</td><td class="r">${r.credit?m(r.credit):''}</td><td class="r">${m(r.balance)}</td></tr>`).join('');
+  const per=(from||to)?`${from?fmtDate(from):'Start'} to ${to?fmtDate(to):fmtDate(todayISO())}`:'All entries';
+  const ageing=(!to&&A.bal>0.004)?`<div class="words"><b>Ageing of dues:</b> 0–30 d ${m(A.b0)} · 31–60 d ${m(A.b30)} · 61–90 d ${m(A.b60)} · 90+ d ${m(A.b90)}${A.old>0.004?' · Opening '+m(A.old):''}</div>`:'';
   printDoc('Statement '+c.name,`
-    ${bizHead('CUSTOMER STATEMENT',`<div class="muted">As on ${fmtDate(todayISO())}</div>`)}
+    ${bizHead(isVendor(c)?'VENDOR STATEMENT':'CUSTOMER STATEMENT',`<div class="muted">${esc(per)}<br>Printed ${fmtDate(todayISO())}</div>`)}
     ${partyBlock(c)}
     <table><thead><tr><th>Date</th><th>Particulars</th><th class="r">Bill</th><th class="r">Received</th><th class="r">Balance</th></tr></thead><tbody>
-      <tr><td></td><td>Opening balance</td><td class="r"></td><td class="r"></td><td class="r">${fmtMoney(c.openingBalance)}</td></tr>${rows}</tbody></table>
-    <div class="tot"><div class="g"><span>${partyBalance(c)>=0?'Outstanding':'Advance'}</span><span>${fmtMoney(Math.abs(partyBalance(c)))}</span></div></div>
-    <div class="foot">Positive balance means amount due from the party.</div>`);
+      <tr><td></td><td><b>Opening balance</b></td><td class="r"></td><td class="r"></td><td class="r"><b>${m(R.opening)}</b></td></tr>${rows||'<tr><td colspan="5" class="muted">No entries in this period.</td></tr>'}
+      <tr><td></td><td><b>Total</b></td><td class="r"><b>${m(R.billed)}</b></td><td class="r"><b>${m(R.received)}</b></td><td class="r"></td></tr></tbody></table>
+    <div class="tot"><div><span>Opening</span><span>${m(R.opening)}</span></div><div><span>Billed</span><span>${m(R.billed)}</span></div><div><span>Received</span><span>${m(R.received)}</span></div><div class="g"><span>${R.closing>=0?'Closing balance due':'Advance'}</span><span>${m(Math.abs(R.closing))}</span></div></div>
+    ${ageing}
+    <div class="foot">Positive balance means amount due from the party. Please report any mismatch within 7 days.</div>`);
 }
 
 /* ----- Invoices list ----- */
@@ -4215,7 +4323,7 @@ function renderOutstanding(){
   const cats=[...new Set(D.all.map(x=>x.c.category).filter(Boolean))];
   el.innerHTML=`
     <div class="rp-head"><div><div class="section-title">Outstanding</div><div class="section-sub">${isRecv?'Receivables — money parties owe us':'Payables — money we owe vendors'} · as on ${fmtDate(todayISO())}</div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" onclick="printOutstanding()">PDF / Print</button><button class="btn btn-primary btn-sm" onclick="exportOutstanding()">Excel</button></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${osMode==='recv'?'<button class="btn btn-ghost btn-sm" style="background:#1fa855;color:#fff;border-color:#1fa855" onclick="openRemindList()">Send reminders</button>':''}<button class="btn btn-ghost btn-sm" onclick="printOutstanding()">PDF / Print</button><button class="btn btn-primary btn-sm" onclick="exportOutstanding()">Excel</button></div></div>
     <div class="rp-nav"><button class="chip-btn ${isRecv?'on':''}" style="${isRecv?'background:var(--steel);color:#fff':''}" onclick="osMode='recv';osBucket='all';renderOutstanding()">Receivable (Parties)</button><button class="chip-btn" style="${!isRecv?'background:var(--steel);color:#fff':''}" onclick="osMode='pay';osBucket='all';renderOutstanding()">Payable (Vendors)</button></div>
     <div class="rp-kpis">
       <div class="rp-k ${isRecv?'a':'n'}"><div class="v">${m(allT)}</div><div class="l">Total ${isRecv?'outstanding':'payable'}</div><div class="s">${D.all.length} part${D.all.length===1?'y':'ies'}</div></div>
@@ -4238,12 +4346,12 @@ function osRedrawTable(){
   const D=osData(), m=fmtMoney, T=D.tot, f=v=>v>0.004?m(v):'<span style="color:var(--ink-faint)">–</span>';
   const cardsHtml=D.list.map(x=>`<div class="row-card"><div class="row-top"><div style="min-width:0"><div class="row-title">${esc(x.c.name)}</div><div class="row-sub">${esc(x.c.phone||'')}${x.lastPay?' · last paid '+daysAgo(x.lastPay)+' d ago':' · never paid'}</div></div><span class="plate ${x.b90>0?'red':'amber'}">${m(x.bal)}</span></div>
     <div class="rp-mini" style="margin:8px 0 6px;grid-template-columns:repeat(4,1fr)"><div><b style="font-size:13px">${f(x.b0)}</b><span>0–30</span></div><div><b style="font-size:13px">${f(x.b30)}</b><span>31–60</span></div><div><b style="font-size:13px">${f(x.b60+x.b90)}</b><span>61+</span></div><div><b style="font-size:13px">${f(x.old)}</b><span>Opening</span></div></div>
-    <div class="row-actions" style="justify-content:flex-end;gap:8px"><button class="chip-btn" onclick="openLedger('${x.c.id}')">Ledger</button>${osMode==='recv'?`<button class="chip-btn" style="background:var(--green);color:#fff" onclick="openPaymentForm('',{customerId:'${x.c.id}'})">+ Receive</button>`:''}</div></div>`).join('')+(D.list.length?`<div class="row-sub" style="text-align:center"><b>Total ${m(T.bal)}</b></div>`:'');
+    <div class="row-actions" style="justify-content:flex-end;gap:8px"><button class="chip-btn" onclick="openLedger('${x.c.id}')">Ledger</button>${remBtn(x)}${osMode==='recv'?`<button class="chip-btn" style="background:var(--green);color:#fff" onclick="openPaymentForm('',{customerId:'${x.c.id}'})">+ Receive</button>`:''}</div></div>`).join('')+(D.list.length?`<div class="row-sub" style="text-align:center"><b>Total ${m(T.bal)}</b></div>`:'');
   box.innerHTML=`<div class="os-cards">${cardsHtml||'<div class="empty-mini">No outstanding balances match.</div>'}</div><div class="rp-card os-tbl"><h3>Party-wise outstanding<span class="ct">${D.list.length}</span></h3><div class="rp-body rp-t"><table style="min-width:900px"><tr><th>Party</th><th class="r">Balance</th><th class="r">0–30</th><th class="r">31–60</th><th class="r">61–90</th><th class="r">90+</th><th class="r">Opening</th><th class="r">Billed</th><th class="r">Received</th><th>Last payment</th><th class="r">Oldest</th><th></th></tr>
     ${D.list.length?D.list.map(x=>`<tr><td><a href="#" onclick="event.preventDefault();openLedger('${x.c.id}')" style="color:var(--ink);font-weight:700;text-decoration:none">${esc(x.c.name)}</a><div class="row-sub" style="margin:0">${esc(x.c.phone||'')}${x.c.category==='related'?' · Related':''}</div></td>
       <td class="r"><b>${m(x.bal)}</b></td><td class="r">${f(x.b0)}</td><td class="r">${f(x.b30)}</td><td class="r">${f(x.b60)}</td><td class="r" style="${x.b90>0?'color:#c0392b;font-weight:700':''}">${f(x.b90)}</td><td class="r">${f(x.old)}</td><td class="r">${f(x.billed)}</td><td class="r">${f(x.received)}</td>
       <td>${x.lastPay?fmtDate(x.lastPay)+'<div class="row-sub" style="margin:0">'+daysAgo(x.lastPay)+' days ago</div>':'<span style="color:var(--ink-faint)">Never</span>'}</td><td class="r">${x.oldest?x.oldest+' d':'–'}</td>
-      <td class="r" style="white-space:nowrap"><button class="chip-btn" onclick="openLedger('${x.c.id}')">Ledger</button>${osMode==='recv'?` <button class="chip-btn" style="background:var(--green);color:#fff" onclick="openPaymentForm('',{customerId:'${x.c.id}'})">+ Receive</button>`:''}</td></tr>`).join('')+`<tr class="tot"><td>Total (${D.list.length})</td><td class="r">${m(T.bal)}</td><td class="r">${m(T.b0)}</td><td class="r">${m(T.b30)}</td><td class="r">${m(T.b60)}</td><td class="r">${m(T.b90)}</td><td class="r">${m(T.old)}</td><td class="r">${m(T.billed)}</td><td class="r">${m(T.received)}</td><td></td><td></td><td></td></tr>`:`<tr><td colspan="12" class="muted">No outstanding balances match.</td></tr>`}</table></div></div>`;
+      <td class="r" style="white-space:nowrap"><button class="chip-btn" onclick="openLedger('${x.c.id}')">Ledger</button>${remBtn(x)}${osMode==='recv'?` <button class="chip-btn" style="background:var(--green);color:#fff" onclick="openPaymentForm('',{customerId:'${x.c.id}'})">+ Receive</button>`:''}</td></tr>`).join('')+`<tr class="tot"><td>Total (${D.list.length})</td><td class="r">${m(T.bal)}</td><td class="r">${m(T.b0)}</td><td class="r">${m(T.b30)}</td><td class="r">${m(T.b60)}</td><td class="r">${m(T.b90)}</td><td class="r">${m(T.old)}</td><td class="r">${m(T.billed)}</td><td class="r">${m(T.received)}</td><td></td><td></td><td></td></tr>`:`<tr><td colspan="12" class="muted">No outstanding balances match.</td></tr>`}</table></div></div>`;
 }
 function osRows(){const D=osData(),m=fmtMoney;return {D,head:['Party','Phone','Balance','0-30','31-60','61-90','90+','Opening','Billed','Received','Last payment','Oldest (days)'],rows:D.list.map(x=>[x.c.name,x.c.phone||'',m(x.bal),m(x.b0),m(x.b30),m(x.b60),m(x.b90),m(x.old),m(x.billed),m(x.received),x.lastPay?fmtDate(x.lastPay):'Never',x.oldest||0]),foot:['Total','',m(D.tot.bal),m(D.tot.b0),m(D.tot.b30),m(D.tot.b60),m(D.tot.b90),m(D.tot.old),m(D.tot.billed),m(D.tot.received),'','']};}
 function printOutstanding(){
@@ -4609,7 +4717,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-14-c';
+const BUILD='2026-12-14-d';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
