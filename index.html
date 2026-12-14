@@ -818,13 +818,84 @@ const SB_KEY='sb_publishable_Le2efyGVTixAxEtJF8tK-w_GwncPKy5';
 const MAIL_DOMAIN='dieshop.rhstockandbill.in';
 const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'dietrack-auth'}});
 
+/* ===================== OFFLINE QUEUE ===================== */
+const OQ={ok:typeof indexedDB!=='undefined',_db:null,
+  open(){ if(!this._db) this._db=new Promise((res,rej)=>{const r=indexedDB.open('dietrack',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('ops',{keyPath:'qid'});d.createObjectStore('blobs',{keyPath:'path'});d.createObjectStore('snap',{keyPath:'k'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}); return this._db; },
+  async tx(st,mode,fn){ const d=await this.open(); return new Promise((res,rej)=>{const t=d.transaction(st,mode);const rq=fn(t.objectStore(st));t.oncomplete=()=>res(rq&&rq.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);}); },
+  put(st,v){return this.tx(st,'readwrite',o=>o.put(v));}, del(st,k){return this.tx(st,'readwrite',o=>o.delete(k));},
+  all(st){return this.tx(st,'readonly',o=>o.getAll());}, get(st,k){return this.tx(st,'readonly',o=>o.get(k));}
+};
+const OPQ=new Map(); let BLOBN=0, OFFLINE_MODE=false, FLUSHING=false, SNAP_AT=0;
+function isNetErr(e){
+  if(!e) return false; if(navigator.onLine===false) return true;
+  const m=String(e.message||e.error_description||e||''), st=Number(e.status||e.statusCode||0);
+  return st>=500||/failed to fetch|networkerror|network request|load failed|timeout|timed out|abort|gateway|unavailable|econn|fetch failed/i.test(m);
+}
+async function OQLoad(){
+  if(!OQ.ok) return;
+  try{ (await OQ.all('ops')).forEach(o=>OPQ.set(o.qid,o)); BLOBN=(await OQ.all('blobs')).length; SYNC.queued=OPQ.size+BLOBN; syncUI(); }catch(e){ OQ.ok=false; }
+}
+async function queueOps(col,sets,dels){
+  for(const [id,s] of sets){ const o={qid:col+'|'+id,col,kind:'set',id,obj:JSON.parse(s)}; await OQ.put('ops',o); OPQ.set(o.qid,o); }
+  for(const id of dels){ const o={qid:col+'|'+id,col,kind:'del',id}; await OQ.put('ops',o); OPQ.set(o.qid,o); }
+  SYNC.queued=OPQ.size+BLOBN; syncUI();
+  showToast('No internet. Saved on this phone, it will upload by itself when the internet is back.');
+}
+function applyPending(col){
+  if(!OPQ.size) return;
+  let arr=getArr(col); if(!arr) return; arr=arr.slice(); let ch=false;
+  OPQ.forEach(op=>{ if(op.col!==col) return; const i=arr.findIndex(x=>x.id===op.id);
+    if(op.kind==='set'){ if(i>-1) arr[i]=op.obj; else arr.push(op.obj); ch=true; }
+    else if(i>-1){ arr.splice(i,1); ch=true; } });
+  if(ch) assign(col,arr);
+}
+async function flushQueue(){
+  if(FLUSHING||!ME||!OQ.ok||navigator.onLine===false||(!OPQ.size&&!BLOBN)) return;
+  FLUSHING=true; let did=false;
+  try{
+    const bl=await OQ.all('blobs');
+    for(const b of bl){
+      const {error}=await window.__rawStorage(b.bucket).upload(b.path,b.blob,Object.assign({},b.opts,{upsert:true,contentType:(b.opts&&b.opts.contentType)||b.blob.type||'image/jpeg'}));
+      if(error&&isNetErr(error)) throw error;
+      await OQ.del('blobs',b.path); BLOBN=Math.max(0,BLOBN-1); did=true;
+    }
+    for(const [key,op] of [...OPQ]){
+      const T=TABLES[op.col]; let r;
+      if(op.kind==='set') r=T?await sb.from(T.table).upsert(T.toRow(op.obj),{onConflict:'id'}):await sb.from('dieshop_records').upsert({collection:op.col,id:op.id,data:op.obj},{onConflict:'collection,id'});
+      else r=T?await sb.from(T.table).delete().eq('id',op.id):await sb.from('dieshop_records').delete().eq('collection',op.col).eq('id',op.id);
+      if(r.error){ if(isNetErr(r.error)) throw r.error; showToast('One offline entry could not be saved: '+String(r.error.message).slice(0,80),true); }
+      else if(op.kind==='set'&&LAST[op.col]) LAST[op.col][op.id]=JSON.stringify(op.obj);
+      OPQ.delete(key); await OQ.del('ops',key); did=true;
+    }
+  }catch(e){}
+  FLUSHING=false; SYNC.queued=OPQ.size+BLOBN; syncUI();
+  if(did&&!OPQ.size){ showToast('Offline entries uploaded.'); await forceRefresh(); scheduleRender(); }
+}
+async function snapSave(force){
+  if(!OQ.ok||!ME||OFFLINE_MODE) return;
+  if(!force&&Date.now()-SNAP_AT<600000) return; SNAP_AT=Date.now();
+  try{ await OQ.put('snap',{k:'main',uid:ME.user_id,ts:Date.now(),cols:{dies:DIES,customers:CUSTOMERS,orders:ORDERS,maintenance:MAINT,cutting:CUTTING,designs:DESIGNS,payments:PAYMENTS,vtx:VTX},SETTINGS,RATES,PROFILES}); }catch(e){}
+}
+async function snapLoad(){
+  try{
+    const s=await OQ.get('snap','main'); if(!s||s.uid!==ME.user_id) return false;
+    COLS.forEach(c=>{ const a=(s.cols&&s.cols[c])||[]; assign(c,a); LAST[c]={}; META[c]={}; a.forEach(o=>{LAST[c][o.id]=JSON.stringify(o);}); });
+    SETTINGS=s.SETTINGS||{}; RATES=s.RATES||[]; PROFILES=s.PROFILES||[];
+    COLS.forEach(applyPending); return true;
+  }catch(e){ return false; }
+}
+function wipeLocal(){ try{ localStorage.removeItem('dietrack:prof'); }catch(e){} try{ OQ.del('snap','main'); }catch(e){} }
+window.addEventListener('online',()=>{ flushQueue(); });
+setInterval(flushQueue,20000);
+
 /* ===================== SYNC STATUS ===================== */
-const SYNC={pending:0,err:'',pullFail:0,lastPull:0,lastOk:0};
+const SYNC={pending:0,err:'',pullFail:0,lastPull:0,lastOk:0,queued:0};
 function hhmm(t){const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
 function syncUI(){
   const pill=document.getElementById('syncPill'),tx=document.getElementById('syncTxt'); if(!pill||!tx) return;
   let cls='',txt='',tip='';
-  if(!navigator.onLine){cls='off';txt='Offline';tip='You are offline. Anything you type will not be saved.';}
+  if(!navigator.onLine){cls='off';txt=SYNC.queued?'Offline · '+SYNC.queued+' saved':'Offline';tip='You are offline. Today Work entries are saved on this phone and upload automatically when the internet returns.';}
+  else if(SYNC.queued>0&&SYNC.pending===0){cls='saving';txt=SYNC.queued+' to upload';tip='Saved on this phone. Tap to upload now.';}
   else if(SYNC.pending>0){cls='saving';txt='Saving…';tip='Saving… please do not close the page.';}
   else if(SYNC.err){cls='err';txt='Not saved';tip='Previous save failed: '+SYNC.err+'. Tap to try again.';}
   else if(SYNC.pullFail>=2){cls='err';txt='Sync atka';tip='Not receiving new data. Tap to refresh.';}
@@ -835,6 +906,7 @@ function syncStart(){SYNC.pending++;syncUI();}
 function syncDone(err){SYNC.pending=Math.max(0,SYNC.pending-1);if(err){SYNC.err=String(err.message||err).slice(0,120);}else{SYNC.lastOk=Date.now();SYNC.err='';}syncUI();}
 async function syncTap(){
   SYNC.err=''; syncUI();
+  await flushQueue();
   const ok=await forceRefresh();
   showToast(ok?'Data refreshed.':'Refresh failed. Check your internet.',!ok);
 }
@@ -854,8 +926,11 @@ window.addEventListener('beforeunload',e=>{if(SYNC.pending>0){e.preventDefault()
   sb.from=function(t){const b=_from(t);['insert','upsert','update','delete'].forEach(m=>{const f=b[m];if(typeof f==='function') b[m]=function(...a){return track(f.apply(this,a));};});return b;};
   const _rpc=sb.rpc.bind(sb);
   sb.rpc=function(n,a,o){const q=_rpc(n,a,o);return /save|create|cancel|close|reopen|add_worker|set_/.test(n)?track(q):q;};
-  const _st=sb.storage.from.bind(sb.storage);
-  sb.storage.from=function(b){const s=_st(b);if(typeof s.upload==='function'){const u=s.upload;s.upload=function(...a){return track(u.apply(this,a));};}return s;};
+  const _st=sb.storage.from.bind(sb.storage); window.__rawStorage=_st;
+  sb.storage.from=function(b){const s=_st(b);if(typeof s.upload==='function'){const u=s.upload;s.upload=async function(path,blob,opts){
+    let r; try{ r=await track(u.call(s,path,blob,opts)); }catch(e){ r={error:e}; }
+    if(r&&r.error&&OQ.ok&&isNetErr(r.error)&&blob instanceof Blob){ try{ await OQ.put('blobs',{path,bucket:b,blob,opts}); BLOBN++; SYNC.queued=OPQ.size+BLOBN; syncUI(); return {data:{path},error:null}; }catch(e){} }
+    return r; };}return s;};
 })();
 const COLS=['dies','customers','orders','maintenance','cutting','designs','payments','vtx'];
 let VTX=[];
@@ -897,7 +972,8 @@ const ROLE_TABS={
 function tabAllowed(id){const a=ROLE_TABS[roleOf()];return a===null||(a&&a.includes(id))||(!ME);}
 function firstTab(){const a=ROLE_TABS[roleOf()];return (a&&a.length)?a[0]:'dashboard';}
 
-async function fetchCol(col){
+async function fetchCol(col){ await fetchCol0(col); applyPending(col); }
+async function fetchCol0(col){
   const T=TABLES[col];
   if(T){
     const rows=[];
@@ -925,11 +1001,11 @@ async function fetchCol(col){
 }
 async function refreshAll(){
   if(document.hidden||writing>0||!ME) return;
-  try{ await Promise.all([...COLS.map(fetchCol),fetchJobs(),fetchProfiles(),fetchInvoices(),fetchSettings(),fetchFinance()]); subErr=''; SYNC.pullFail=0; SYNC.lastPull=Date.now(); updateStatus(); scheduleRender(); syncUI(); }catch(e){ SYNC.pullFail++; syncUI(); }
+  try{ await Promise.all([...COLS.map(fetchCol),fetchJobs(),fetchProfiles(),fetchInvoices(),fetchSettings(),fetchFinance()]); subErr=''; SYNC.pullFail=0; SYNC.lastPull=Date.now(); OFFLINE_MODE=false; snapSave(); updateStatus(); scheduleRender(); syncUI(); }catch(e){ SYNC.pullFail++; syncUI(); }
 }
 async function forceRefresh(){
   if(!ME) return false;
-  try{ await Promise.all([...COLS.map(fetchCol),fetchJobs(),fetchProfiles(),fetchInvoices(),fetchSettings(),fetchFinance()]); subErr=''; SYNC.pullFail=0; SYNC.lastPull=Date.now(); updateStatus(); scheduleRender(); syncUI(); return true; }
+  try{ await Promise.all([...COLS.map(fetchCol),fetchJobs(),fetchProfiles(),fetchInvoices(),fetchSettings(),fetchFinance()]); subErr=''; SYNC.pullFail=0; SYNC.lastPull=Date.now(); OFFLINE_MODE=false; snapSave(); updateStatus(); scheduleRender(); syncUI(); return true; }
   catch(e){ SYNC.pullFail++; syncUI(); return false; }
 }
 function applyTableChange(col,p){
@@ -975,8 +1051,9 @@ async function autoBackup(){
 async function startData(){
   READY=false; subErr=''; updateStatus(); renderAll();
   const slowTimer=setTimeout(()=>{slow=true;updateStatus();},10000);
-  try{ await Promise.all([...COLS.map(fetchCol),fetchJobs(),fetchProfiles(),fetchInvoices(),fetchSettings(),fetchFinance()]); READY=true; }
-  catch(e){ subErr='load'; READY=true; SYNC.pullFail++; }
+  try{ await OQLoad(); }catch(e){}
+  try{ await Promise.all([...COLS.map(fetchCol),fetchJobs(),fetchProfiles(),fetchInvoices(),fetchSettings(),fetchFinance()]); READY=true; OFFLINE_MODE=false; snapSave(true); flushQueue(); }
+  catch(e){ READY=true; if(isNetErr(e)&&await snapLoad()){ OFFLINE_MODE=true; subErr=''; } else { subErr='load'; SYNC.pullFail++; } }
   if(!subErr){ SYNC.lastPull=Date.now(); SYNC.pullFail=0; }
   clearTimeout(slowTimer); slow=false; syncUI();
   updateStatus(); renderAll();
@@ -1010,6 +1087,7 @@ async function setList(key,list){
   const toSet=[];
   list.forEach(o=>{ const s=JSON.stringify(o); if(last[o.id]!==s) toSet.push([o.id,s]); });
   const toDelete=Object.keys(last).filter(id=>!ids.has(id));
+  let si=0, di=0;
   writing++;
   try{
     for(let i=0;i<toSet.length;i+=200){
@@ -1017,16 +1095,17 @@ async function setList(key,list){
       const {error}=T?await sb.from(tbl).upsert(chunk.map(([id,s])=>T.toRow(JSON.parse(s))),{onConflict:'id'})
         :await sb.from(tbl).upsert(chunk.map(([id,s])=>({collection:col,id,data:JSON.parse(s)})),{onConflict:'collection,id'});
       if(error) throw error;
-      chunk.forEach(([id,s])=>{last[id]=s;});
+      chunk.forEach(([id,s])=>{last[id]=s;}); si=i+chunk.length;
     }
     for(let i=0;i<toDelete.length;i+=200){
       const chunk=toDelete.slice(i,i+200);
       const {error}=T?await sb.from(tbl).delete().in('id',chunk):await sb.from(tbl).delete().eq('collection',col).in('id',chunk);
       if(error) throw error;
-      chunk.forEach(id=>{delete last[id];delete META[col][id];});
+      chunk.forEach(id=>{delete last[id];delete META[col][id];}); di=i+chunk.length;
     }
     return true;
   }catch(e){
+    if(isNetErr(e)&&OQ.ok){ try{ await queueOps(col,toSet.slice(si),toDelete.slice(di)); return true; }catch(e2){} }
     if(e&&e.code==='23503'){showToast("This party has payments. Remove them first.",true);fetchCol(col).then(scheduleRender).catch(()=>{});return false;}
     showToast((e&&e.message&&/JWT|expired|permission|policy/i.test(e.message))?"Not saved. Please log in again.":"Not saved. Check your internet and try again.",true);
     fetchCol(col).then(scheduleRender).catch(()=>{});
@@ -1037,7 +1116,8 @@ async function setList(key,list){
 function updateStatus(){
   const bar=document.getElementById('statusBar');
   let msg='';
-  if(subErr) msg="Could not load shop data. Check your internet and reload the page.";
+  if(OFFLINE_MODE) msg='Offline mode: showing the last saved data. Today Work entries are saved on this phone and upload when the internet returns. Other screens may be empty or old.';
+  else if(subErr) msg="Could not load shop data. Check your internet and reload the page.";
   else if(slow) msg="Shop data is not reachable right now. What you see may be out of date.";
   bar.textContent=msg;
   bar.hidden=!msg;
@@ -4393,6 +4473,7 @@ function openPasswordForm(){
   };
 }
 async function logout(){
+  wipeLocal();
   try{ await sb.auth.signOut(); }catch(e){}
   location.reload();
 }
@@ -4528,7 +4609,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-14-b';
+const BUILD='2026-12-14-c';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
@@ -4600,7 +4681,9 @@ function enhanceAll(){document.querySelectorAll('#modalBody select[id="f_custome
 new MutationObserver(enhanceAll).observe(document.getElementById('modalBody'),{childList:true,subtree:true});
 
 async function enter(user){
-  const {data,error}=await sb.from('dieshop_profiles').select('*').eq('user_id',user.id).maybeSingle();
+  let {data,error}=await sb.from('dieshop_profiles').select('*').eq('user_id',user.id).maybeSingle();
+  if(error&&isNetErr(error)){ try{ const c=JSON.parse(localStorage.getItem('dietrack:prof')||'null'); if(c&&c.user_id===user.id&&c.active){data=c;error=null;} }catch(e){} }
+  else if(data){ try{ localStorage.setItem('dietrack:prof',JSON.stringify(data)); }catch(e){} }
   if(error||!data||!data.active){
     try{ await sb.auth.signOut(); }catch(e){}
     showLogin(error?'Could not connect to the server. Please try again.':(data&&data.status==='pending'?'Your request is with the Super Admin. You can log in once it is approved.':'This account does not have access to the die shop.'));
@@ -4657,11 +4740,17 @@ document.getElementById('loginForm').addEventListener('submit',async ev=>{
   enter(data.user);
 });
 async function init(){
-  const {data}=await sb.auth.getSession();
+  let r={}; try{ r=await sb.auth.getSession(); }catch(e){}
+  const data=r&&r.data;
   if(data&&data.session&&data.session.user) enter(data.session.user);
-  else showLogin('');
+  else{
+    let u=null;
+    if(navigator.onLine===false||(r&&r.error&&isNetErr(r.error))){ try{ const t=JSON.parse(localStorage.getItem('dietrack-auth')||'null'); u=t&&t.user; }catch(e){} }
+    if(u) enter(u); else showLogin('');
+  }
 }
 init();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){ window.addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }); }
 
 </script>
 </body>
