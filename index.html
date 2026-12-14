@@ -980,7 +980,7 @@ async function startData(){
   if(!subErr){ SYNC.lastPull=Date.now(); SYNC.pullFail=0; }
   clearTimeout(slowTimer); slow=false; syncUI();
   updateStatus(); renderAll();
-  autoBackup(); afterLoad();
+  autoBackup(); afterLoad(); idleStart();
   CHAN=sb.channel('dieshop-rt').on('postgres_changes',{event:'*',schema:'public',table:'dieshop_records'},applyChange)
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_parties'},p=>applyTableChange('customers',p))
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_payments'},p=>applyTableChange('payments',p))
@@ -3928,7 +3928,7 @@ function printAccountBook(id){
 }
 
 /* ===================== BACKUP ===================== */
-const BK_TABLES=[['accounts','id'],['account_entries','id'],['hist_payments','id'],['parties','id'],['payments','id'],['vendor_txn','id'],['jobs','id'],['job_items','id'],['job_images','id'],['invoices','id'],['invoice_lines','id'],['expenses','id'],['capital','id'],['drawings','id'],['profit_closings','month'],['settings','key'],['records','id'],['profiles','user_id'],['audit_log','id']];
+const BK_TABLES=[['accounts','id'],['account_entries','id'],['hist_payments','id'],['parties','id'],['payments','id'],['vendor_txn','id'],['jobs','id'],['job_items','id'],['job_images','id'],['invoices','id'],['invoice_lines','id'],['expenses','id'],['capital','id'],['drawings','id'],['profit_closings','month'],['rates','party_id'],['settings','key'],['records','id'],['profiles','user_id'],['audit_log','id']];
 async function backupFetch(t,ord){
   const rows=[];
   for(let from=0;;from+=1000){
@@ -4371,6 +4371,7 @@ function openAccount(){
       ${ownMail()?`<button class="btn btn-ghost" onclick="openPasswordForm()">Change password</button>`:''}
       ${isOwner()?`<div class="login-hint" style="margin:6px 0 0;"><b>Backup (all data)</b><br>${esc(lastBackupText())}<br>Take one weekly and keep the file on Google Drive or a pen drive. Photo files are not included; they are safe in Supabase storage.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-ghost bk-btn" onclick="downloadBackup('json')">Backup (JSON)</button><button class="btn btn-ghost bk-btn" onclick="downloadBackup('xlsx')">Backup (Excel)</button></div><div class="login-hint" id="bkStatus" style="margin:0;">${esc(LAST_BK||"Auto backup: every 20 hours when the app opens (last 14 copies kept)")}</div>`:''}
+      <button class="btn btn-ghost" onclick="logoutAll()">Log out from all devices</button>
       <button class="btn btn-danger" onclick="logout()">Log out</button>
     </div>`;
   openModal();
@@ -4395,9 +4396,34 @@ async function logout(){
   try{ await sb.auth.signOut(); }catch(e){}
   location.reload();
 }
+async function logoutAll(){
+  if(!confirm('Log out from ALL devices (this phone, other phones, computers)? Everyone using your login will have to log in again.')) return;
+  try{ await sb.auth.signOut({scope:'global'}); }catch(e){ try{await sb.auth.signOut();}catch(_){} }
+  location.reload();
+}
+/* ----- auto logout when idle (shared / lost phone safety) ----- */
+const IDLE_MIN={owner:45,partner:45,accountant:45,designer:600,operator:600};
+let LAST_ACT=Date.now(), IDLE_ON=false;
+function idleLimitMs(){return (IDLE_MIN[ME&&ME.role]||60)*60000;}
+async function idleCheck(){
+  if(!ME||!document.body.classList.contains('authed')) return;
+  if(Date.now()-LAST_ACT>idleLimitMs()){
+    try{ sessionStorage.setItem('dietrack:idle','1'); }catch(e){}
+    try{ await sb.auth.signOut(); }catch(e){}
+    location.reload();
+  }
+}
+function idleStart(){
+  if(IDLE_ON) return; IDLE_ON=true;
+  const bump=()=>{LAST_ACT=Date.now();};
+  ['pointerdown','keydown','touchstart','scroll','wheel'].forEach(ev=>window.addEventListener(ev,bump,{passive:true,capture:true}));
+  document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') idleCheck(); });
+  setInterval(idleCheck,30000);
+}
 
 /* ===================== AUTH + INIT ===================== */
 function showLogin(msg){
+  try{ if(!msg&&sessionStorage.getItem('dietrack:idle')){ sessionStorage.removeItem('dietrack:idle'); msg='You were logged out because the app was idle for a while. Please log in again.'; } }catch(e){}
   document.body.classList.remove('authed');
   const e=document.getElementById('loginErr'); e.textContent=msg||''; e.hidden=!msg; e.style.background=''; e.style.color='';
   const b=document.getElementById('lg_btn'); b.disabled=false; b.textContent='Log in';
@@ -4502,7 +4528,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-14-a';
+const BUILD='2026-12-14-b';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
