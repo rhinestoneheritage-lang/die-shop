@@ -627,7 +627,8 @@ select{min-height:44px;}
   .rp-kpis{grid-template-columns:1fr 1fr;} .rp-k .v{font-size:20px;}
   .tab-btn span{overflow:hidden;text-overflow:ellipsis;max-width:100%;}
 }
-@media(max-width:360px){.rp-kpis{grid-template-columns:1fr;}}
+@media(max-width:380px){.rp-kpis{grid-template-columns:1fr 1fr;gap:8px;} .rp-k .v{font-size:17px;} .rp-k{padding:10px;} .stat-plate .num{font-size:18px;}}
+@media(max-width:600px){.presets{flex-wrap:wrap!important;overflow:visible!important;gap:6px;} .presets .chip-btn{flex:0 1 auto!important;padding:6px 11px!important;min-height:34px!important;font-size:12px;} .rp-nav{flex-wrap:wrap;gap:8px;} .rp-nav input[type=date]{flex:1 1 calc(50% - 8px);min-width:0;} .tab-btn{font-size:10px;} nav.tabs.fixed5 .tab-btn span,nav.tabs .tab-btn span{white-space:nowrap;}}
 </style>
 <style>.app-foot{max-width:1180px;margin:-70px auto 0;padding:0 16px 120px;text-align:center;font-size:11.5px;color:var(--ink-faint);font-weight:600;}body:not(.authed) .app-foot{display:none;}@media(min-width:761px){.app-foot{margin-top:-60px;padding-bottom:40px;}}</style>
 </head>
@@ -986,6 +987,7 @@ const ROLE_TABS={
   accountant:['dashboard','jobs','invoices','reports','expenses','stock','gallery','payments','outstanding','accounts','customers'],
   designer:['dashboard','jobs','gallery','designs','customers'],
   operator:['cutting']};
+const SHORTLBL={cutting:'Work',outstanding:'Dues',partnership:'Partners',pnl:'P&L',payments:'Pay',reports:'Reports',customers:'Parties',expenses:'Expense',invoices:'Invoices',accounts:'Accounts',maintenance:'Maint.'};
 function tabAllowed(id){const a=ROLE_TABS[roleOf()];return a===null||(a&&a.includes(id))||(!ME);}
 function firstTab(){const a=ROLE_TABS[roleOf()];return (a&&a.length)?a[0]:'dashboard';}
 
@@ -1179,7 +1181,7 @@ function renderTabs(){
   if(!tabAllowed(activeTab)) activeTab=firstTab();
   const allowed=TABS.filter(t=>tabAllowed(t.id)), mob=MOBILE_MQ.matches&&allowed.length>5;
   const shown=mob?mobilePrimary(allowed):allowed;
-  const btn=t=>`<button class="tab-btn ${t.id===activeTab?'active':''}" onclick="switchTab('${t.id}')">${ICON[t.icon]}<span>${t.label}</span></button>`;
+  const btn=t=>`<button class="tab-btn ${t.id===activeTab?'active':''}" onclick="switchTab('${t.id}')">${ICON[t.icon]}<span>${(mob&&SHORTLBL[t.id])||t.label}</span></button>`;
   nav.innerHTML=shown.map(btn).join('')+(mob?`<button class="tab-btn ${shown.some(t=>t.id===activeTab)?'':'active'}" onclick="openMore()" aria-label="More sections">${ICON.more}<span>More</span></button>`:'');
   nav.classList.toggle('fixed5',mob);
   const act=nav.querySelector('.tab-btn.active'); if(act&&!mob) nav.scrollLeft=act.offsetLeft-(nav.clientWidth-act.offsetWidth)/2;
@@ -4491,7 +4493,7 @@ function renderPnl(){
     <div class="rp-head"><div><div class="section-title">Profit &amp; Loss</div><div class="section-sub">${fmtDate(D.from)} to ${fmtDate(D.to)} · based on ${D.basis==='received'?'cash received':'billed (net of credit notes)'} · books start ${fmtDate(booksStart())}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" onclick="printPnl()">PDF / Print</button><button class="btn btn-primary btn-sm" onclick="exportPnl()">Excel</button></div></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${chips.map(([k,l])=>`<button class="chip-btn" style="${plPreset===k?'background:var(--steel);color:#fff':''}" onclick="plRange('${k}')">${l}</button>`).join('')}</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center"><input class="date-filter" type="date" value="${plFrom}" onchange="plFrom=this.value;plPreset='custom';renderPnl()"> <span>to</span> <input class="date-filter" type="date" value="${plTo}" onchange="plTo=this.value;plPreset='custom';renderPnl()"></div>
+    <div class="pl-dates" style="display:flex;gap:8px;flex-wrap:nowrap;margin-bottom:12px;align-items:center"><input class="date-filter" style="flex:1 1 0;min-width:0" type="date" value="${plFrom}" onchange="plFrom=this.value;plPreset='custom';renderPnl()"> <span>to</span> <input class="date-filter" style="flex:1 1 0;min-width:0" type="date" value="${plTo}" onchange="plTo=this.value;plPreset='custom';renderPnl()"></div>
     <div class="rp-kpis">
       <div class="rp-k n"><div class="v">${m(D.revenue)}</div><div class="l">Revenue</div><div class="s">${D.basis==='received'?'cash received':'net sales'}</div></div>
       <div class="rp-k a"><div class="v">${m(D.expenses)}</div><div class="l">Expenses</div></div>
@@ -4973,7 +4975,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-15-a';
+const BUILD='2026-12-15-b';
 function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
 async function checkUpdate(){
   try{
