@@ -964,8 +964,8 @@ const TABLES={
     fromRow:r=>({id:r.id,name:r.name,unit:r.unit||'pcs',minQty:Number(r.min_qty)||0,rate:Number(r.rate)||0,active:r.active!==false,notes:r.notes||'',createdAt:r.created_at}),
     toRow:o=>({id:o.id,name:o.name,unit:o.unit||'pcs',min_qty:Number(o.minQty)||0,rate:Number(o.rate)||0,active:o.active!==false,notes:o.notes||''})},
   stockmoves:{table:'dieshop_stock_moves',
-    fromRow:r=>({id:r.id,itemId:r.item_id,date:r.move_date,kind:r.kind,qty:Number(r.qty)||0,rate:Number(r.rate)||0,customerId:r.party_id||'',notes:r.notes||'',createdAt:r.created_at,by:r.updated_by_name||''}),
-    toRow:o=>({id:o.id,item_id:o.itemId,move_date:o.date,kind:o.kind,qty:Number(o.qty)||0,rate:Number(o.rate)||0,party_id:o.customerId||null,notes:o.notes||''})},
+    fromRow:r=>({id:r.id,itemId:r.item_id,date:r.move_date,kind:r.kind,qty:Number(r.qty)||0,rate:Number(r.rate)||0,customerId:r.party_id||'',notes:r.notes||'',createdAt:r.created_at,by:r.updated_by_name||'',buyer:r.purchased_by||'Shop'}),
+    toRow:o=>({id:o.id,item_id:o.itemId,move_date:o.date,kind:o.kind,qty:Number(o.qty)||0,rate:Number(o.rate)||0,party_id:o.customerId||null,notes:o.notes||'',purchased_by:o.buyer||'Shop'})},
   vtx:{table:'dieshop_vendor_txn',
     fromRow:r=>({id:r.id,customerId:r.party_id,kind:r.kind,date:r.txn_date,ref:r.ref||'',amount:Number(r.amount)||0,mode:r.mode,accountId:r.account_id||'',notes:r.notes,createdAt:r.created_at}),
     toRow:o=>({id:o.id,party_id:o.customerId,kind:o.kind,account_id:o.accountId||null,txn_date:o.date,ref:o.ref||'',amount:Number(o.amount)||0,mode:o.mode||'Cash',notes:o.notes||''})}
@@ -4584,6 +4584,7 @@ function stkMoveHint(){
   const id=document.getElementById('sm_item').value, k=document.getElementById('sm_kind').value, it=STOCKI.find(i=>i.id===id), box=document.getElementById('sm_hint'); if(!box) return;
   const q=it?stkQty(id):0; box.textContent=it?'In stock now: '+q+' '+it.unit:''; 
   document.getElementById('sm_rate_w').style.display=(k==='in')?'':'none';
+  const bw=document.getElementById('sm_buyer_w'); if(bw) bw.style.display=(k==='in')?'':'none';
   document.getElementById('sm_qty_l').textContent=k==='adjust'?'Counted quantity (physically in stock) *':'Quantity *';
   if(k==='in'&&it&&!document.getElementById('sm_rate').value) document.getElementById('sm_rate').value=it.rate||'';
 }
@@ -4595,6 +4596,7 @@ function openStockMove(kind,itemId){
     <div class="field"><label>Type</label>${chipPick('sm_kind',['in','out','adjust'],kind||'in').replace(/>in</g,'>in<')}<div class="row-sub">in = bought / received · out = used / issued · adjust = after physical count</div></div>
     <div class="field-row"><div class="field"><label for="sm_qty" id="sm_qty_l">Quantity *</label><input id="sm_qty" type="number" inputmode="decimal" min="0" step="any"></div>
     <div class="field" id="sm_rate_w"><label for="sm_rate">Rate (₹ per unit)</label><input id="sm_rate" type="number" inputmode="decimal" min="0" step="any"></div></div>
+    <div class="field" id="sm_buyer_w"><label>Purchased by (kisne kharida)</label>${chipPick('sm_buyer',['Shop','Aquib bhai','Hassan','Other'],'Shop')}<div class="row-sub">Shop = shop ke paise · Aquib bhai / Hassan = apni jeb se (baad me hisab ke liye)</div></div>
     <div class="field"><label for="sm_date">Date</label><input id="sm_date" type="date" value="${todayISO()}"></div>
     <div class="field"><label for="sm_note">Note (supplier, job, reason)</label><input id="sm_note"></div>`;
   document.getElementById('modalSaveBtn').style.display=''; document.getElementById('modalSaveBtn').onclick=saveStockMove; openModal(); stkMoveHint();
@@ -4608,7 +4610,7 @@ async function saveStockMove(){
   if(qty===0){showToast('Counted quantity matches the stock. Nothing to adjust.');closeModal();return;}
   if(kind==='out'&&stkQty(itemId)+qty<0&&!confirm('Stock will go below zero ('+(stkQty(itemId)+qty)+' '+it.unit+'). Save anyway?')) return;
   const rate=kind==='in'?(Number(document.getElementById('sm_rate').value)||0):0;
-  STOCKM.push({id:crypto.randomUUID(),itemId,date,kind,qty,rate,customerId:'',notes:document.getElementById('sm_note').value.trim(),createdAt:new Date().toISOString()});
+  STOCKM.push({id:crypto.randomUUID(),itemId,date,kind,qty,rate,customerId:'',buyer:kind==='in'?(document.getElementById('sm_buyer').value||'Shop'):'Shop',notes:document.getElementById('sm_note').value.trim(),createdAt:new Date().toISOString()});
   if(rate>0&&rate!==it.rate){it.rate=rate; await setList('dieshop:stockitems',STOCKI);}
   if(await setList('dieshop:stockmoves',STOCKM)){closeModal();showToast('Stock updated.');renderAll();}
 }
@@ -4618,7 +4620,7 @@ function openStockHistory(id){
   document.getElementById('modalBody').innerHTML=`
     <div class="plate-grid" style="margin:0"><div class="stat-plate accent"><div class="num">${stkQty(id)} ${esc(it.unit)}</div><div class="lbl">In stock</div></div><div class="stat-plate"><div class="num">${it.minQty} ${esc(it.unit)}</div><div class="lbl">Alert level</div></div><div class="stat-plate"><div class="num">${fmtMoney(it.rate)}</div><div class="lbl">Last rate</div></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="openStockMove('in','${id}')">+ Stock in</button><button class="btn btn-ghost btn-sm" onclick="openStockMove('out','${id}')">Stock out</button><button class="btn btn-ghost btn-sm" onclick="openStockMove('adjust','${id}')">Count / adjust</button><button class="btn btn-ghost btn-sm" onclick="openStockItem('${id}')">Edit item</button></div>
-    ${L.length?`<ul class="mini-list">${L.map(m=>`<li><span class="mtitle">${fmtDate(m.date)} · ${m.kind==='in'?'Stock in':m.kind==='out'?'Stock out':'Adjusted'}${m.notes?' · '+esc(m.notes):''}<br><span style="font-weight:400;color:var(--ink-faint);font-size:12px">${esc(m.by||'')}${m.rate?' · @ '+fmtMoney(m.rate):''}</span></span><span style="font-weight:700;color:${m.qty>=0?'var(--green)':'var(--red)'}">${m.qty>0?'+':''}${m.qty}</span>${isManager()?` <a href="#" onclick="event.preventDefault();stkDelMove('${m.id}','${id}')" style="font-size:12px;color:var(--red)">delete</a>`:''}</li>`).join('')}</ul>`:'<div class="empty-mini">No movements yet.</div>'}`;
+    ${L.length?`<ul class="mini-list">${L.map(m=>`<li><span class="mtitle">${fmtDate(m.date)} · ${m.kind==='in'?'Stock in':m.kind==='out'?'Stock out':'Adjusted'}${m.kind==='in'&&m.buyer&&m.buyer!=='Shop'?' · 🧾 by '+esc(m.buyer):''}${m.notes?' · '+esc(m.notes):''}<br><span style="font-weight:400;color:var(--ink-faint);font-size:12px">${esc(m.by||'')}${m.rate?' · @ '+fmtMoney(m.rate):''}</span></span><span style="font-weight:700;color:${m.qty>=0?'var(--green)':'var(--red)'}">${m.qty>0?'+':''}${m.qty}</span>${isManager()?` <a href="#" onclick="event.preventDefault();stkDelMove('${m.id}','${id}')" style="font-size:12px;color:var(--red)">delete</a>`:''}</li>`).join('')}</ul>`:'<div class="empty-mini">No movements yet.</div>'}`;
   openModal(); document.getElementById('modalSaveBtn').style.display='none';
 }
 async function stkDelMove(mid,iid){
@@ -4985,7 +4987,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-15-c';
+const BUILD='2026-12-15-d';
 async function appRefresh(){
   const b=document.getElementById('refBtn'); if(b&&b.dataset.busy) return;
   if(b){b.dataset.busy=1;b.style.opacity='.5';b.style.animation='spin .8s linear infinite';}
