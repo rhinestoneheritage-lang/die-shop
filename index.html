@@ -2993,7 +2993,11 @@ function colourRate(v){let o=COLOUR_RATE_DEF;try{if(SETTINGS.colour_rates)o=Obje
 function isOwnParty(pid){const c=CUSTOMERS.find(x=>x.id===pid);return !!c&&c.category==='related';}
 const CNC_SELL_DEF=1200;
 function cncSell(){const v=parseFloat(SETTINGS.cnc_sell);return isFinite(v)&&v>0?v:CNC_SELL_DEF;}
-function ownRate(type,colour){if(!isOwner())return 0;if(type==='CNC')return colourRate(colour);const v=parseFloat(SETTINGS.related_rate);return isFinite(v)?v:300;}
+const REL_CNC_DEF={'Single':300,'Double':500,'Triple':750};
+const REL_CNC_N={'Single':1,'Double':2,'Triple':3};
+/* Related party CNC: price is per DESIGN (1 die per colour). Returned as per-die rate so rate x qty = design price. */
+function relCncRate(colour){let o=REL_CNC_DEF;try{if(SETTINGS.related_cnc_rates)o=Object.assign({},o,JSON.parse(SETTINGS.related_cnc_rates));}catch(e){}const n=REL_CNC_N[colour]||1,p=Number(o[colour])||0;return p?Math.round(p/n*100)/100:0;}
+function ownRate(type,colour){if(!isOwner())return 0;if(type==='CNC')return relCncRate(colour);const v=parseFloat(SETTINGS.related_rate);return isFinite(v)?v:300;}
 function cutRateNow(pid,type,colour){if(isOwnParty(pid))return ownRate(type,colour);const r=rateFor(pid,type);if(r>0)return r;return type==='CNC'?cncSell():colourRate(colour);}
 function cutApprox(pid,type){return !isOwnParty(pid)&&type==='CNC'&&!(rateFor(pid,type)>0);}
 function cutRate(c){if(isOwnParty(c.customerId))return ownRate(c.cutType,c.colour);return Number(c.rate)||(c.cutType==='CNC'?cncSell():colourRate(c.colour));}
@@ -4990,7 +4994,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-15-e';
+const BUILD='2026-12-15-f';
 async function appRefresh(){
   const b=document.getElementById('refBtn'); if(b&&b.dataset.busy) return;
   if(b){b.dataset.busy=1;b.style.opacity='.5';b.style.animation='spin .8s linear infinite';}
