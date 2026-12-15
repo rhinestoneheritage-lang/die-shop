@@ -2048,7 +2048,7 @@ function renderCutting(){
       <div class="row-meta">
         <span><b>Date:</b> ${fmtDate(c.date)}</span>
         ${c.operator?`<span><b>Operator:</b> ${esc(c.operator)}</span>`:''}
-        ${cutRate(c)?`<span class="fin"><b>Rate:</b> ${fmtMoney(cutRate(c))} × ${c.qty} = <b>${fmtMoney(cutAmt(c))}</b></span>`:''}
+        ${cutRate(c)?`<span class="fin"><b>${cutApprox(c.customerId,c.cutType)?'Rate (approx):':'Rate:'}</b> ${fmtMoney(cutRate(c))} × ${c.qty} = <b>${fmtMoney(cutAmt(c))}</b></span>`:''}
       </div>
       ${c.photo?`<div class="thumbs"><img class="thumb" data-path="${esc(c.photo)}" alt="die photo" onclick="openImgViewer('${esc(c.photo)}')"></div>`:''}
       ${c.notes?`<div class="row-meta" style="margin-top:4px;">${esc(c.notes)}</div>`:''}
@@ -2991,11 +2991,14 @@ function qtyStep(d){const q=document.getElementById('f_qty');q.value=Math.max(1,
 const COLOUR_RATE_DEF={'Single':300,'Double':500,'Triple':700,'4+ colour':0};
 function colourRate(v){let o=COLOUR_RATE_DEF;try{if(SETTINGS.colour_rates)o=Object.assign({},o,JSON.parse(SETTINGS.colour_rates));}catch(e){}return Number(o[v])||0;}
 function isOwnParty(pid){const c=CUSTOMERS.find(x=>x.id===pid);return !!c&&c.category==='related';}
-function ownRate(){if(!isOwner())return 0;const v=parseFloat(SETTINGS.related_rate);return isFinite(v)?v:300;}
-function cutRateNow(pid,type,colour){if(isOwnParty(pid))return ownRate();const r=rateFor(pid,type);return r>0?r:colourRate(colour);}
-function cutRate(c){if(isOwnParty(c.customerId))return ownRate();return Number(c.rate)||colourRate(c.colour);}
+const CNC_SELL_DEF=1200;
+function cncSell(){const v=parseFloat(SETTINGS.cnc_sell);return isFinite(v)&&v>0?v:CNC_SELL_DEF;}
+function ownRate(type,colour){if(!isOwner())return 0;if(type==='CNC')return colourRate(colour);const v=parseFloat(SETTINGS.related_rate);return isFinite(v)?v:300;}
+function cutRateNow(pid,type,colour){if(isOwnParty(pid))return ownRate(type,colour);const r=rateFor(pid,type);if(r>0)return r;return type==='CNC'?cncSell():colourRate(colour);}
+function cutApprox(pid,type){return !isOwnParty(pid)&&type==='CNC'&&!(rateFor(pid,type)>0);}
+function cutRate(c){if(isOwnParty(c.customerId))return ownRate(c.cutType,c.colour);return Number(c.rate)||(c.cutType==='CNC'?cncSell():colourRate(c.colour));}
 function cutAmt(c){return r2(cutRate(c)*(Number(c.qty)||0));}
-function cutPrice(){const q=Math.max(0,parseInt((document.getElementById('f_qty')||{}).value,10)||0),pid=(document.getElementById('f_customerId')||{}).value||'',t=(document.getElementById('f_cutType')||{}).value||'',col=(document.getElementById('f_colour')||{}).value||'';const r=cutRateNow(pid,t,col),el=document.getElementById('cutPriceBox');if(el)el.innerHTML=r?`Rate <b>${fmtMoney(r)}</b> × ${q} = <b>${fmtMoney(r2(r*q))}</b>${isOwnParty(pid)?' <span class="plate amber">Own company · estimated</span>':''}`:'No rate set for this colour';}
+function cutPrice(){const q=Math.max(0,parseInt((document.getElementById('f_qty')||{}).value,10)||0),pid=(document.getElementById('f_customerId')||{}).value||'',t=(document.getElementById('f_cutType')||{}).value||'',col=(document.getElementById('f_colour')||{}).value||'';const r=cutRateNow(pid,t,col),el=document.getElementById('cutPriceBox');if(el)el.innerHTML=r?`${cutApprox(pid,t)?'Approx sell price ':'Rate '}<b>${fmtMoney(r)}</b> × ${q} = <b>${fmtMoney(r2(r*q))}</b>${isOwnParty(pid)?' <span class="plate amber">Own company · estimated</span>':''}`:'No rate set for this colour';}
 const colourPlate=v=>v?`<span class="plate gray">${esc(v)} colour</span>`:'';
 async function fetchSettings(){
   const {data}=await sb.from('dieshop_settings').select('*');
@@ -4987,7 +4990,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-15-d';
+const BUILD='2026-12-15-e';
 async function appRefresh(){
   const b=document.getElementById('refBtn'); if(b&&b.dataset.busy) return;
   if(b){b.dataset.busy=1;b.style.opacity='.5';b.style.animation='spin .8s linear infinite';}
