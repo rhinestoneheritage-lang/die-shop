@@ -313,6 +313,9 @@
   #toast.err{background:var(--red);color:#fff;}
 
   .thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes imgsh{0%{background-position:200% 0}100%{background-position:-200% 0}}
+  img.imgld{background:linear-gradient(90deg,var(--surface-alt) 25%,var(--border) 50%,var(--surface-alt) 75%);background-size:200% 100%;animation:imgsh 1.2s linear infinite;min-height:40px;min-width:40px;}
   .thumb{width:64px;height:64px;object-fit:cover;border-radius:4px;border:1px solid var(--border);background:var(--surface-alt);cursor:pointer;display:block;}
   .thumb-wrap{position:relative;}
   .thumb-x{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:none;background:var(--red);color:#fff;font-size:15px;line-height:1;cursor:pointer;padding:0;}
@@ -2595,26 +2598,33 @@ function jobsChanged(){
 }
 
 /* ----- images: private bucket, short-lived signed links ----- */
+const URLC_KEY='dietrack:imgurl';
+(function(){try{const o=JSON.parse(localStorage.getItem(URLC_KEY)||'{}'),n=Date.now();for(const k in o){if(o[k].exp>n+600000)IMGURL[k]=o[k];}}catch(e){}})();
+let _urlSave=0;
+function saveUrlCache(){clearTimeout(_urlSave);_urlSave=setTimeout(()=>{try{const n=Date.now(),o={};let c=0;for(const k in IMGURL){if(IMGURL[k].exp>n+600000&&c<400){o[k]=IMGURL[k];c++;}}localStorage.setItem(URLC_KEY,JSON.stringify(o));}catch(e){}},800);}
 async function ensureUrls(paths){
   const now=Date.now();
   const need=[...new Set(paths)].filter(p=>!IMGURL[p]||IMGURL[p].exp<now+60000);
   for(let i=0;i<need.length;i+=100){
     const chunk=need.slice(i,i+100);
-    const {data,error}=await sb.storage.from(BUCKET).createSignedUrls(chunk,3600);
+    const {data,error}=await sb.storage.from(BUCKET).createSignedUrls(chunk,86400);
     if(error||!data) continue;
-    data.forEach(d=>{ if(d.signedUrl&&d.path) IMGURL[d.path]={url:d.signedUrl,exp:now+3600000}; });
+    data.forEach(d=>{ if(d.signedUrl&&d.path) IMGURL[d.path]={url:d.signedUrl,exp:now+86400000}; });
   }
+  saveUrlCache();
 }
 function hydrateImages(){
   const imgs=[...document.querySelectorAll('img[data-path]')];
   const missing=[];
+  const setSrc=(im,u)=>{ if(im.getAttribute('src')===u) return; im.classList.add('imgld'); im.decoding='async'; if(!im.hasAttribute('loading')&&!im.closest('#overlay,#viewer')) im.loading='lazy';
+    im.onload=()=>im.classList.remove('imgld'); im.onerror=()=>{im.classList.remove('imgld'); const p=im.dataset.path; if(p&&!im.dataset.retry){im.dataset.retry=1; delete IMGURL[p]; ensureUrls([p]).then(()=>{const c=IMGURL[p]; if(c) im.src=c.url;});}}; im.src=u; };
   imgs.forEach(im=>{
     const c=IMGURL[im.dataset.path];
-    if(c&&c.exp>Date.now()){ if(im.getAttribute('src')!==c.url) im.src=c.url; }
-    else missing.push(im.dataset.path);
+    if(c&&c.exp>Date.now()) setSrc(im,c.url);
+    else { missing.push(im.dataset.path); im.classList.add('imgld'); }
   });
   if(missing.length) ensureUrls(missing).then(()=>{
-    imgs.forEach(im=>{const c=IMGURL[im.dataset.path]; if(c&&!im.getAttribute('src')) im.src=c.url;});
+    imgs.forEach(im=>{const c=IMGURL[im.dataset.path]; if(c&&!im.getAttribute('src')) setSrc(im,c.url);});
   });
 }
 async function compressImage(file){
@@ -4975,8 +4985,15 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-15-b';
-function appRefresh(){const b=document.getElementById('refBtn');if(b)b.style.opacity='.5';try{showToast('Refreshing…');}catch(e){}setTimeout(()=>location.replace(location.pathname+'?v='+Date.now()),200);}
+const BUILD='2026-12-15-c';
+async function appRefresh(){
+  const b=document.getElementById('refBtn'); if(b&&b.dataset.busy) return;
+  if(b){b.dataset.busy=1;b.style.opacity='.5';b.style.animation='spin .8s linear infinite';}
+  try{ showToast('Refreshing…'); await checkUpdate(); const ok=await forceRefresh(); for(const k in IMGURL) if(IMGURL[k].exp<Date.now()+600000) delete IMGURL[k]; _renderAll?renderAll():0; showToast(ok?'Data refreshed ✓':'Refresh failed — check internet'); }
+  catch(e){ try{showToast('Refresh failed');}catch(_){} }
+  if(b){delete b.dataset.busy;b.style.opacity='';b.style.animation='';}
+}
+function hardReload(){location.replace(location.pathname+'?v='+Date.now());}
 async function checkUpdate(){
   try{
     const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}); if(!r.ok) return;
@@ -4984,7 +5001,7 @@ async function checkUpdate(){
     if(m&&m[1]!==BUILD&&!document.getElementById('updBar')){
       const d=document.createElement('div'); d.id='updBar';
       d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:400;background:linear-gradient(90deg,#10162A,#1F2A5A);color:#fff;border-bottom:2px solid #E0B055;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;box-shadow:0 6px 22px rgba(0,0,0,.4);font-size:14px;font-weight:600;text-align:center;';
-      d.innerHTML='<span>New update is available</span><button class="btn btn-primary btn-sm" onclick="location.replace(location.pathname+\'?v=\'+Date.now())">Update now</button>';
+      d.innerHTML='<span>New update is available</span><button class="btn btn-primary btn-sm" onclick="hardReload()">Update now</button>';
       document.body.appendChild(d);
     }
   }catch(e){}
