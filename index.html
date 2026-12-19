@@ -690,6 +690,7 @@ select{min-height:44px;}
   <section class="section" id="sec-partnership"></section>
   <section class="section" id="sec-pnl"></section>
   <section class="section" id="sec-stock"></section>
+  <section class="section" id="sec-payroll"></section>
   <section class="section" id="sec-gallery"></section>
   <section class="section" id="sec-cutting"></section>
   <section class="section" id="sec-designs"></section>
@@ -757,7 +758,7 @@ const ICON = {
 };
 
 /* ===================== STATE ===================== */
-let HIST=[], ACCOUNTS=[], AENT=[], CREDITS=[], STOCKI=[], STOCKM=[];
+let HIST=[], ACCOUNTS=[], AENT=[], CREDITS=[], STOCKI=[], STOCKM=[], STAFF=[], ATT=[], PAYM=[], ADVS=[], BALS=[];
 let DIES=[], CUSTOMERS=[], ORDERS=[], MAINT=[], CUTTING=[], DESIGNS=[], PAYMENTS=[];
 let activeTab='dashboard';
 try{ const t=localStorage.getItem('dietrack:tab'); if(t) activeTab=t; }catch(e){}
@@ -770,6 +771,7 @@ const TABS=[
   {id:'expenses',label:'Expenses',icon:'expenses'},
   {id:'pnl',label:'Profit & Loss',icon:'pnl'},
   {id:'stock',label:'Stock',icon:'stock'},
+  {id:'payroll',label:'Payroll',icon:'partnership'},
   {id:'partnership',label:'Partnership',icon:'partnership'},
   {id:'gallery',label:'Gallery',icon:'gallery'},
   {id:'cutting',label:'Today Work',icon:'cutting'},
@@ -943,7 +945,8 @@ window.addEventListener('beforeunload',e=>{if(SYNC.pending>0){e.preventDefault()
     if(r&&r.error&&OQ.ok&&isNetErr(r.error)&&blob instanceof Blob){ try{ await OQ.put('blobs',{path,bucket:b,blob,opts}); BLOBN++; SYNC.queued=OPQ.size+BLOBN; syncUI(); return {data:{path},error:null}; }catch(e){} }
     return r; };}return s;};
 })();
-const COLS=['dies','customers','orders','maintenance','cutting','designs','payments','vtx','creditnotes','stockitems','stockmoves'];
+const COLS=['dies','customers','orders','maintenance','cutting','designs','payments','vtx','creditnotes','stockitems','stockmoves','staff','att','paymonths','payadv','paybal'];
+const MGR_COLS=['staff','att','paymonths','payadv','paybal'];
 const FIN_COLS=['creditnotes','stockitems','stockmoves'];
 let VTX=[];
 const FORM_COL={Die:'dies',Customer:'customers',Job:'jobs',Invoice:'invoices',Expense:'expenses',Capital:'capital',Drawing:'drawings',Order:'orders',Maint:'maintenance',Cutting:'cutting',Design:'designs',Payment:'payments'};
@@ -967,18 +970,34 @@ const TABLES={
   stockmoves:{table:'dieshop_stock_moves',
     fromRow:r=>({id:r.id,itemId:r.item_id,date:r.move_date,kind:r.kind,qty:Number(r.qty)||0,rate:Number(r.rate)||0,customerId:r.party_id||'',notes:r.notes||'',createdAt:r.created_at,by:r.updated_by_name||'',buyer:r.purchased_by||'Shop'}),
     toRow:o=>({id:o.id,item_id:o.itemId,move_date:o.date,kind:o.kind,qty:Number(o.qty)||0,rate:Number(o.rate)||0,party_id:o.customerId||null,notes:o.notes||'',purchased_by:o.buyer||'Shop'})},
+  staff:{table:'dieshop_staff',
+    fromRow:r=>({id:r.id,name:r.name,code:r.code||'',phone:r.phone||'',designation:r.designation||'',joinDate:r.join_date||'',salary:Number(r.salary)||0,inPayroll:r.in_payroll!==false,isActive:r.is_active!==false,shiftStart:r.shift_start||'',shiftEnd:r.shift_end||'',breakOn:r.break_on===null||r.break_on===undefined?null:r.break_on,breakStart:r.break_start||'',breakEnd:r.break_end||'',weekOff:r.week_off===null||r.week_off===undefined?null:Number(r.week_off),leaveYear:r.leave_year===null||r.leave_year===undefined?null:Number(r.leave_year),fineOn:r.fine_on!==false,otOn:r.ot_on!==false,woRule:r.wo_rule!==false,rules:r.rules||{},notes:r.notes||''}),
+    toRow:o=>({id:o.id,name:o.name,code:o.code||'',phone:o.phone||'',designation:o.designation||'',join_date:o.joinDate||null,salary:Number(o.salary)||0,in_payroll:o.inPayroll!==false,is_active:o.isActive!==false,shift_start:o.shiftStart||'',shift_end:o.shiftEnd||'',break_on:o.breakOn===undefined?null:o.breakOn,break_start:o.breakStart||'',break_end:o.breakEnd||'',week_off:o.weekOff===undefined?null:o.weekOff,leave_year:o.leaveYear===undefined?null:o.leaveYear,fine_on:o.fineOn!==false,ot_on:o.otOn!==false,wo_rule:o.woRule!==false,rules:o.rules||{},notes:o.notes||''})},
+  att:{table:'dieshop_att',
+    fromRow:r=>({id:r.id,staffId:r.staff_id,date:r.att_date,pn:r.pn||[],in:r.in_t||'',out:r.out_t||'',brk:r.brk||[],st:r.st||'',lateOv:r.late_ov===null||r.late_ov===undefined?null:Number(r.late_ov),otOv:r.ot_ov===null||r.ot_ov===undefined?null:Number(r.ot_ov),note:r.note||'',man:!!r.man}),
+    toRow:o=>({id:o.id,staff_id:o.staffId,att_date:o.date,pn:o.pn||[],in_t:o.in||'',out_t:o.out||'',brk:o.brk||[],st:o.st||'',late_ov:o.lateOv===undefined?null:o.lateOv,ot_ov:o.otOv===undefined?null:o.otOv,note:o.note||'',man:!!o.man})},
+  paymonths:{table:'dieshop_pay_months',
+    fromRow:r=>({id:r.id,ym:r.ym,rows:r.rows||{},status:r.status||'draft',finalBy:r.final_by||'',finalAt:r.final_at||null}),
+    toRow:o=>({id:o.id,ym:o.ym,rows:o.rows||{},status:o.status||'draft',final_by:o.finalBy||'',final_at:o.finalAt||null})},
+  payadv:{table:'dieshop_pay_adv',
+    fromRow:r=>({id:r.id,kind:r.kind,staffId:r.staff_id,date:r.adv_date,amount:Number(r.amount)||0,plan:r.plan,emi:Number(r.emi)||0,startYm:r.start_ym||'',note:r.note||'',recs:r.recs||{},cancel:!!r.cancel}),
+    toRow:o=>({id:o.id,kind:o.kind,staff_id:o.staffId,adv_date:o.date,amount:Number(o.amount)||0,plan:o.plan||'full',emi:Number(o.emi)||0,start_ym:o.startYm||'',note:o.note||'',recs:o.recs||{},cancel:!!o.cancel})},
+  paybal:{table:'dieshop_pay_bal',
+    fromRow:r=>({id:r.id,type:r.type,staffId:r.staff_id,date:r.bal_date,amount:Number(r.amount)||0,note:r.note||''}),
+    toRow:o=>({id:o.id,type:o.type,staff_id:o.staffId,bal_date:o.date,amount:Number(o.amount)||0,note:o.note||''})},
   vtx:{table:'dieshop_vendor_txn',
     fromRow:r=>({id:r.id,customerId:r.party_id,kind:r.kind,date:r.txn_date,ref:r.ref||'',amount:Number(r.amount)||0,mode:r.mode,accountId:r.account_id||'',notes:r.notes,createdAt:r.created_at}),
     toRow:o=>({id:o.id,party_id:o.customerId,kind:o.kind,account_id:o.accountId||null,txn_date:o.date,ref:o.ref||'',amount:Number(o.amount)||0,mode:o.mode||'Cash',notes:o.notes||''})}
 };
 
 function colName(key){return key.replace('dieshop:','');}
-function getArr(col){return {dies:DIES,customers:CUSTOMERS,orders:ORDERS,maintenance:MAINT,cutting:CUTTING,designs:DESIGNS,payments:PAYMENTS,vtx:VTX,creditnotes:CREDITS,stockitems:STOCKI,stockmoves:STOCKM}[col];}
+function getArr(col){return {dies:DIES,customers:CUSTOMERS,orders:ORDERS,maintenance:MAINT,cutting:CUTTING,designs:DESIGNS,payments:PAYMENTS,vtx:VTX,creditnotes:CREDITS,stockitems:STOCKI,stockmoves:STOCKM,staff:STAFF,att:ATT,paymonths:PAYM,payadv:ADVS,paybal:BALS}[col];}
 function assign(col,arr){
   if(col==='dies') DIES=arr; else if(col==='customers') CUSTOMERS=arr; else if(col==='orders') ORDERS=arr;
   else if(col==='maintenance') MAINT=arr; else if(col==='cutting') CUTTING=arr;
   else if(col==='designs') DESIGNS=arr; else if(col==='payments') PAYMENTS=arr; else if(col==='vtx') VTX=arr;
   else if(col==='creditnotes') CREDITS=arr; else if(col==='stockitems') STOCKI=arr; else if(col==='stockmoves') STOCKM=arr;
+  else if(col==='staff') STAFF=arr; else if(col==='att') ATT=arr; else if(col==='paymonths') PAYM=arr; else if(col==='payadv') ADVS=arr; else if(col==='paybal') BALS=arr;
 }
 function isOwner(){return !!ME&&ME.role==='owner';}
 function roleOf(){return ME?ME.role:'';}
@@ -987,16 +1006,17 @@ function isManager(){return ['owner','partner'].includes(roleOf());}
 const ROLE_LABEL={owner:'Super Admin',partner:'Admin',accountant:'Accountant',designer:'Designer',operator:'Operator'};
 const ROLE_TABS={
   owner:null,
-  partner:['dashboard','jobs','invoices','reports','expenses','pnl','stock','partnership','gallery','cutting','designs','payments','outstanding','accounts','customers','maintenance'],
+  partner:['dashboard','jobs','invoices','reports','expenses','pnl','stock','payroll','partnership','gallery','cutting','designs','payments','outstanding','accounts','customers','maintenance'],
   accountant:['dashboard','jobs','invoices','reports','expenses','stock','gallery','payments','outstanding','accounts','customers'],
   designer:['dashboard','jobs','gallery','designs','customers'],
   operator:['cutting']};
-const SHORTLBL={cutting:'Work',outstanding:'Dues',partnership:'Partners',pnl:'P&L',payments:'Pay',reports:'Reports',customers:'Parties',expenses:'Expense',invoices:'Invoices',accounts:'Accounts',maintenance:'Maint.'};
+const SHORTLBL={payroll:'Payroll',cutting:'Work',outstanding:'Dues',partnership:'Partners',pnl:'P&L',payments:'Pay',reports:'Reports',customers:'Parties',expenses:'Expense',invoices:'Invoices',accounts:'Accounts',maintenance:'Maint.'};
 function tabAllowed(id){const a=ROLE_TABS[roleOf()];return a===null||(a&&a.includes(id))||(!ME);}
 function firstTab(){const a=ROLE_TABS[roleOf()];return (a&&a.length)?a[0]:'dashboard';}
 
 async function fetchCol(col){ await fetchCol0(col); applyPending(col); }
 async function fetchCol0(col){
+  if(MGR_COLS.includes(col)&&!isManager()){ assign(col,[]); LAST[col]=LAST[col]||{}; META[col]=META[col]||{}; return; }
   if(FIN_COLS.includes(col)&&!canFinance()){ assign(col,[]); LAST[col]=LAST[col]||{}; META[col]=META[col]||{}; return; }
   const T=TABLES[col];
   if(T){
@@ -1089,6 +1109,11 @@ async function startData(){
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_credit_notes'},p=>applyTableChange('creditnotes',p))
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_stock_items'},p=>applyTableChange('stockitems',p))
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_stock_moves'},p=>applyTableChange('stockmoves',p))
+    .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_staff'},p=>applyTableChange('staff',p))
+    .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_att'},p=>applyTableChange('att',p))
+    .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_pay_months'},p=>applyTableChange('paymonths',p))
+    .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_pay_adv'},p=>applyTableChange('payadv',p))
+    .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_pay_bal'},p=>applyTableChange('paybal',p))
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_jobs'},jobsChanged)
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_job_items'},jobsChanged)
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_job_images'},jobsChanged)
@@ -4657,7 +4682,483 @@ function printStock(){
     <table><thead><tr><th>Item</th><th class="r">In stock</th><th>Unit</th><th class="r">Alert at</th><th class="r">Last rate</th><th class="r">Value</th></tr></thead><tbody>${R.map(x=>`<tr><td>${esc(x.i.name)}${x.low?' <b style="color:#b42318">(LOW)</b>':''}</td><td class="r">${x.q}</td><td>${esc(x.i.unit)}</td><td class="r">${x.i.minQty}</td><td class="r">${x.i.rate?fmtMoney(x.i.rate):''}</td><td class="r">${fmtMoney(x.val)}</td></tr>`).join('')}</tbody></table>
     <div class="tot"><div class="g"><span>Total stock value</span><span>${fmtMoney(val)}</span></div></div>`);
 }
-const _ra5=renderAll; renderAll=function(){ _ra5(); renderPnl(); renderStock(); };
+/* ===================== PAYROLL (Phase 1) — core calculation ===================== */
+const PDEF={shiftStart:'11:00',shiftEnd:'20:00',breakOn:true,breakStart:'14:00',breakEnd:'15:00',breakGrace:5,grace:10,earlyGrace:30,otGrace:15,otRate:1,fineRate:1,fineCap:0,lateFree:0,minHalf:4,halfUpTo:5,weekOff:5,friIn:'15:30',friOut:'20:00',woRule:true,fineOn:true,otOn:true,missOut:'flag',leaveYear:12,goLive:'2026-12-01',holidays:[],short:{}};
+const PRKEYS=['grace','earlyGrace','otGrace','lateFree','otRate','fineRate','fineCap','halfUpTo','minHalf','friIn','friOut'];
+const PNUM=['grace','earlyGrace','otGrace','lateFree','otRate','fineRate','fineCap','halfUpTo','minHalf','breakGrace','weekOff','leaveYear'];
+function paySet(){let o={};try{if(SETTINGS.pay_settings)o=JSON.parse(SETTINGS.pay_settings)||{};}catch(e){}const S=Object.assign({},PDEF,o);PNUM.forEach(k=>{S[k]=Number(S[k]);if(!isFinite(S[k]))S[k]=PDEF[k];});S.holidays=Array.isArray(S.holidays)?S.holidays:[];S.short=S.short&&typeof S.short==='object'?S.short:{};return S;}
+function pmins(s){const m=/^(\d{1,2}):(\d{2})/.exec(s||'');return m?(+m[1])*60+(+m[2]):null;}
+function phm(m){m=Math.round(m);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');}
+function nowHM(){const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+function pRulesOf(e,S){const o=Object.assign({},S);const r=e.rules||{};PRKEYS.forEach(k=>{if(r[k]!==undefined&&r[k]!==null&&r[k]!==''){o[k]=PNUM.includes(k)?Number(r[k]):r[k];}});return o;}
+function pShift(e,S){const a=pmins(e.shiftStart||S.shiftStart),b0=pmins(e.shiftEnd||S.shiftEnd);let b=b0;if(b<=a)b=a+540;return {a,b,len:b-a};}
+function pBreak(e,S){const on=(e.breakOn===null||e.breakOn===undefined)?S.breakOn:e.breakOn;if(!on)return null;const a=pmins(e.breakStart||S.breakStart),b=pmins(e.breakEnd||S.breakEnd);if(a==null||b==null||b<=a)return null;return {a,b,len:b-a};}
+function pnFix(pn,past,shEnd){
+  let p=(pn||[]).map(x=>String(x).slice(0,5)).filter(x=>pmins(x)!==null&&pmins(x)>=360).sort();
+  if(past&&p.length>=3&&p.length%2===1){let bi=-1,bd=1e9;for(let i=0;i<p.length-1;i++){const d=pmins(p[i+1])-pmins(p[i]);if(d<bd){bd=d;bi=i;}}if(bd<=15)p.splice(bi+1,1);}
+  const o={in:'',out:'',brk:[],bo:''};if(!p.length)return o;o.in=p[0];
+  let hasOut=false;
+  if(past&&p.length>=2)hasOut=true;else if(!past&&p.length>=2&&p.length%2===0&&pmins(p[p.length-1])>=shEnd-60)hasOut=true;
+  const mid=hasOut?p.slice(1,-1):p.slice(1);if(hasOut)o.out=p[p.length-1];
+  for(let i=0;i+1<mid.length;i+=2)o.brk.push([mid[i],mid[i+1]]);
+  if(!hasOut&&mid.length%2===1)o.bo=mid[mid.length-1];
+  return o;
+}
+const PST_LABEL={P:'Present',HD:'Half day',A:'Absent',L:'Leave (paid)',LU:'Leave (unpaid)',WO:'Weekly off',H:'Shop closed',WOW:'Off-day work (full)',WOH:'Off-day work (hours)',IN:'In (no OUT yet)',MISS:'⚠️ Incomplete'};
+function dayCalc(e,rec,date,S0){
+  const S=pRulesOf(e,S0);rec=Object.assign({},rec||{});
+  const sh=pShift(e,S),bw=pBreak(e,S);
+  const t=todayISO(),past=date<t;
+  if(rec.pn&&rec.pn.length&&!rec.man)Object.assign(rec,pnFix(rec.pn,past,sh.b));
+  const sd=(S0.short||{})[date];let short=false;
+  if(sd){const em=pmins(sd.end);if(em!==null&&em>sh.a&&em<sh.b){sh.b=em;sh.len=sh.b-sh.a;short=true;}}
+  const hol=(S0.holidays||[]).some(h=>h.date===date);
+  const wd=new Date(date+'T00:00:00').getDay();
+  const woDay=(e.weekOff===null||e.weekOff===undefined)?S.weekOff:Number(e.weekOff);
+  const wo=hol||wd===woDay;
+  let inM=pmins(rec.in),outM=pmins(rec.out),auto=false;
+  if(!rec.st&&past&&inM!==null&&outM===null&&S.missOut==='shift'){outM=sh.b;auto=true;}
+  const miss=!rec.st&&past&&((inM!==null)!==(outM!==null));
+  let late=0,early=0,ot=0,worked=0,bl=0,btk=0,fri=0;
+  if(inM!==null&&inM-sh.a>S.grace)late=inM-sh.a;
+  if(inM!==null&&outM!==null){
+    const gross=outM-inM;const br=(rec.brk||[]).filter(b=>b&&pmins(b[0])!==null&&pmins(b[1])!==null&&pmins(b[1])>pmins(b[0]));
+    if(br.length){btk=br.reduce((s,b)=>s+pmins(b[1])-pmins(b[0]),0);
+      if(bw){const mp=br.find(b=>pmins(b[0])>=bw.a-60&&pmins(b[0])<=bw.b+60);const over=Math.max(btk-bw.len,mp?pmins(mp[1])-bw.b:0);if(over>S.breakGrace)bl=over;}}
+    else if(bw&&inM<=bw.a&&outM>=bw.b)btk=bw.len;
+    worked=Math.max(0,gross-btk);
+    if(sh.b-outM>S.earlyGrace)early=sh.b-outM;
+    if(outM-sh.b>S.otGrace)ot=outM-sh.b;
+  }
+  const fineOn=e.fineOn!==false&&S.fineOn!==false,otOn=e.otOn!==false&&S.otOn!==false;
+  if(!fineOn)late=early=bl=0;
+  if(!otOn)ot=0;
+  let st='';
+  if(rec.st){st=rec.st;}
+  else if(miss){st='MISS';early=ot=0;}
+  else if(inM!==null){
+    if(outM===null)st=wo?'WOW':'IN';
+    else if(wo&&!hol){
+      const fi=pmins(S.friIn),fo=Math.min(pmins(S.friOut),sh.b);
+      if(inM<=fi&&outM>=fo)st='WOW';else{st='WOH';fri=Math.max(0,Math.min(1,worked/Math.max(30,fo-fi)));}
+      late=early=bl=0;
+    }
+    else if(!wo&&worked<S.minHalf*60){st='A';}
+    else if(!wo&&worked<=S.halfUpTo*60&&worked<(sh.len-(bw&&bw.a>=sh.a&&bw.b<=sh.b?bw.len:0))){st='HD';late=early=bl=0;}
+    else st=wo?'WOW':'P';
+  }else{
+    if(hol)st='H';else if(wo)st='WO';else if(past)st='A';else st='';
+  }
+  if(['A','L','LU','WO','H'].includes(st))late=early=ot=bl=0;
+  if(st==='HD'){late=early=bl=0;}
+  if(rec.lateOv!==null&&rec.lateOv!==undefined&&rec.lateOv!=='')late=Number(rec.lateOv)||0;
+  if(rec.otOv!==null&&rec.otOv!==undefined&&rec.otOv!=='')ot=Number(rec.otOv)||0;
+  return {st,late,early,ot,worked,wo,hol,bl,btk,fri,inT:rec.in||'',outT:rec.out||'',auto,boNow:rec.bo||'',short,brk:rec.brk||[]};
+}
+function advDue(a,ym){
+  if(a.cancel)return 0;
+  const recs=a.recs||{};
+  if(recs[ym]!==undefined)return Number(recs[ym])||0;
+  let start=a.startYm;if(!start){const [y,m]=a.date.slice(0,7).split('-').map(Number);start=m===12?(y+1)+'-01':y+'-'+String(m+1).padStart(2,'0');}
+  if(ym<start)return 0;
+  const cut=Object.keys(recs).filter(k=>k<ym).reduce((s,k)=>s+(Number(recs[k])||0),0);
+  const bal=a.amount-cut;if(bal<=0)return 0;
+  return (a.plan==='emi'||a.kind==='loan')?Math.min(bal,Number(a.emi)||bal):bal;
+}
+function advBal(a){if(a.cancel)return 0;return Math.max(0,a.amount-Object.keys(a.recs||{}).reduce((s,k)=>s+(Number(a.recs[k])||0),0));}
+function monthCalc(e,ym,S0,payRow){
+  const S=pRulesOf(e,S0);const [Y,M]=ym.split('-').map(Number);const n=new Date(Y,M,0).getDate();
+  const t=todayISO(),cur=t.slice(0,7);const last=ym<cur?n:(ym===cur?+t.slice(8):0);
+  payRow=payRow||{};
+  if(payRow.frozen){return Object.assign({},payRow.frozen,{paid:payRow.paid||[],adj:Number(payRow.adj)||0,adjNote:payRow.adjNote||'',frozenFlag:true,net:payRow.frozen.net-(Number(payRow.frozen.adj)||0)+(Number(payRow.adj)||0)});}
+  const c={P:0,HD:0,A:0,L:0,LU:0,H:0,WO:0,WOW:0,WOH:0,IN:0,MISS:0};let lateMin=0,earlyMin=0,otMin=0,blMin=0,lateDays=0,lateFreed=0,friX=0;const days=[],missDays=[];
+  for(let d=1;d<=n;d++){
+    const date=ym+'-'+String(d).padStart(2,'0');
+    if(e.joinDate&&date<e.joinDate)continue;
+    const rec=attRec(e.id,date);
+    if(date<S0.goLive&&!rec)continue;
+    if(d>last&&!rec)continue;
+    const r=dayCalc(e,rec,date,S0);
+    if(!r.st)continue;
+    if(r.late>0){lateDays++;if(lateDays<=S.lateFree){lateFreed++;r.late=0;}}
+    c[r.st]=(c[r.st]||0)+1;lateMin+=r.late;earlyMin+=r.early;otMin+=r.ot;blMin+=r.bl;
+    if(r.st==='WOH')friX+=r.fri;if(r.st==='MISS')missDays.push(date);
+    days.push(Object.assign({date},r));
+  }
+  let pay=c.P+c.IN+c.L+c.WO+c.H+c.MISS+0.5*c.HD+2*c.WOW+c.WOH+friX;
+  const chutti=c.A+c.LU;let woCutN=0;
+  if(e.woRule!==false&&S.woRule!==false){woCutN=chutti>=6?c.WO:chutti>=4?2:chutti>=2?1:0;woCutN=Math.min(woCutN,c.WO);}
+  pay-=woCutN;
+  const basic=Number(e.salary)||0,perDay=basic/n,sh=pShift(e,S),perMin=perDay/Math.max(60,sh.len);
+  const earned=Math.round(perDay*pay);
+  let otAmt=Math.round(otMin*perMin*S.otRate);
+  const fineMin=lateMin+earlyMin+blMin;let fineAmt=Math.round(fineMin*perMin*S.fineRate);if(S.fineCap>0)fineAmt=Math.min(fineAmt,S.fineCap);
+  const hasF=payRow.fineOv!==undefined&&payRow.fineOv!==null&&payRow.fineOv!=='',hasO=payRow.otOv!==undefined&&payRow.otOv!==null&&payRow.otOv!=='';
+  const autoOt=otAmt,autoFine=fineAmt;
+  if(hasF)fineAmt=Number(payRow.fineOv)||0;if(hasO)otAmt=Number(payRow.otOv)||0;
+  let adv=0,loan=0;(ADVS||[]).filter(a=>a.staffId===e.id).forEach(a=>{const d=advDue(a,ym);if(a.kind==='loan')loan+=d;else adv+=d;});
+  const adj=Number(payRow.adj)||0;
+  const base=Math.max(0,earned+otAmt-fineAmt+adj);let cutShort=0;
+  if(adv+loan>base){cutShort=adv+loan-base;adv=Math.min(adv,base);loan=Math.min(loan,base-adv);}
+  const netRaw=earned+otAmt-fineAmt-adv-loan+adj;
+  const net=Math.round(netRaw/10)*10;
+  return {n,basic,perDay,perMin,pay,earned,otMin,otAmt,autoOt,fineMin,fineAmt,autoFine,lateMin,earlyMin,blMin,lateDays,lateFreed,adv,loan,cutShort,adj,adjNote:payRow.adjNote||'',netRaw,net,roundOff:net-netRaw,woCut:woCutN,chutti,friX,c,days,missDays,paid:payRow.paid||[],frozenFlag:false,shiftLen:sh.len,ovNote:payRow.ovNote||'',hasF,hasO};
+}
+
+/* ===================== PAYROLL (Phase 1) — data + screens ===================== */
+let _attMapSrc=null,_attMap=new Map();
+function attRec(sid,date){if(_attMapSrc!==ATT){_attMapSrc=ATT;_attMap=new Map();ATT.forEach(a=>_attMap.set(a.staffId+'|'+a.date,a));}return _attMap.get(sid+'|'+date)||null;}
+let pyTab='att',pyDate=todayISO(),pyYm=todayISO().slice(0,7),pyQ='',pyAdvKind='adv',pyBalFilter='';
+const PY_TABS=[['att','Attendance'],['leave','Leave'],['sal','Salary'],['adv','Advance / Loan'],['bal','Balance'],['staff','Staff'],['rules','Rules']];
+const gv=id=>{const e=document.getElementById(id);return e?e.value:'';};
+const ymLabel=ym=>{const [y,m]=ym.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});};
+const ymShift=(ym,d)=>{const [y,m]=ym.split('-').map(Number);const dt=new Date(y,m-1+d,1);return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0');};
+const payStaff=()=>STAFF.filter(e=>e.isActive&&e.inPayroll&&!e.dupOf).sort((a,b)=>(a.code?0:1)-(b.code?0:1)||String(a.code).localeCompare(String(b.code),undefined,{numeric:true})||a.name.localeCompare(b.name));
+const staffName=id=>{const e=STAFF.find(x=>x.id===id);return e?e.name:'—';};
+function pyMatch(e){const q=pyQ.trim().toLowerCase();return !q||[e.name,e.code,e.phone,e.designation].some(v=>String(v||'').toLowerCase().includes(q));}
+function payRowOf(ym,id){const m=PAYM.find(x=>x.ym===ym);return (m&&m.rows&&m.rows[id])||{};}
+async function savePayRow(ym,id,patch){
+  let m=PAYM.find(x=>x.ym===ym);
+  if(!m){m={id:crypto.randomUUID(),ym,rows:{},status:'draft',finalBy:'',finalAt:null};PAYM.push(m);}
+  m.rows=Object.assign({},m.rows);m.rows[id]=Object.assign({},m.rows[id]||{},patch);
+  return setList('dieshop:paymonths',PAYM);
+}
+function pillSt(st){const col={A:'red',LU:'red',HD:'amber',MISS:'amber',WOW:'green',WOH:'green',P:'green',L:'steel',IN:'steel'}[st]||'gray';return st?`<span class="plate ${col}">${esc(PST_LABEL[st]||st)}</span>`:'<span class="plate gray">—</span>';}
+
+function renderPayroll(){
+  const el=document.getElementById('sec-payroll');if(!el||activeTab!=='payroll')return;
+  if(!isManager()){el.innerHTML='';return;}
+  if(!READY){el.innerHTML=loadingBlock();return;}
+  const S=paySet();
+  const nav=`<div class="rp-nav" style="margin-bottom:12px;flex-wrap:wrap;gap:6px">${PY_TABS.map(([k,l])=>`<button class="chip-btn ${pyTab===k?'on':''}" style="${pyTab===k?'background:var(--navy,#1c2b4a);color:#fff':''}" onclick="pyTab='${k}';renderPayroll()">${l}</button>`).join('')}</div>`;
+  const noSal=payStaff().filter(e=>!(e.salary>0)).length;
+  const warn=(!STAFF.length)?`<div class="row-card" style="margin-bottom:12px">👋 Pehle <b>Staff</b> tab me staff add karo (naam, salary, joining date). Phir Rules check karke Save karo.</div>`:(noSal?`<div class="row-card" style="margin-bottom:12px;border-color:var(--amber,#c9831a)">⚠️ ${noSal} staff ki salary khali hai (Staff tab).</div>`:'');
+  const body={att:pyAtt,leave:pyLeave,sal:pySal,adv:pyAdv,bal:pyBal,staff:pyStaffTab,rules:pyRules}[pyTab](S);
+  el.innerHTML=`<div class="rp-head"><div><div class="section-title">Payroll</div><div class="section-sub">Attendance, salary, advance — sirf Owner aur Admin ko dikhta hai</div></div></div>${nav}${warn}${body}`;
+}
+
+/* ---------- Attendance ---------- */
+function pyAtt(S){
+  const L=payStaff().filter(pyMatch),t=todayISO(),isT=pyDate===t;
+  const rows=L.map(e=>{const rec=attRec(e.id,pyDate),r=dayCalc(e,rec,pyDate,S);return {e,rec,r};});
+  const cnt=k=>rows.filter(x=>k.includes(x.r.st)).length;
+  const hol=(S.holidays||[]).find(h=>h.date===pyDate),sd=(S.short||{})[pyDate];
+  const wdn=new Date(pyDate+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'short',year:'numeric'});
+  const miss=rows.filter(x=>x.r.st==='MISS').length;
+  const sorted=rows.slice().sort((a,b)=>(b.r.st==='MISS')-(a.r.st==='MISS'));
+  return `<div class="rp-nav"><button class="nb" onclick="pyDate=ymDay(pyDate,-1);renderPayroll()" aria-label="Previous day">‹</button><input class="date-filter" type="date" max="${t}" value="${pyDate}" onchange="pyDate=this.value||todayISO();renderPayroll()"><button class="nb" onclick="pyDate=ymDay(pyDate,1);renderPayroll()" aria-label="Next day">›</button><button class="chip-btn" onclick="pyDate=todayISO();renderPayroll()">Today</button></div>
+  <div class="row-sub" style="margin:6px 0 10px"><b>${wdn}</b>${hol?` · 🌴 Shop closed: ${esc(hol.name||'Holiday')}`:''}${sd?` · 🕓 Short shift till ${esc(sd.end)}${sd.note?' ('+esc(sd.note)+')':''}`:''}</div>
+  ${miss?`<div class="row-card" style="margin-bottom:10px;border-color:var(--amber,#c9831a)">⚠️ ${miss} staff ka punch incomplete hai — Edit karke OUT daalo.</div>`:''}
+  <div class="rp-kpis"><div class="rp-k g"><div class="v">${cnt(['P','WOW','WOH'])}</div><div class="l">Present</div></div><div class="rp-k n"><div class="v">${cnt(['IN'])}</div><div class="l">Inside now</div></div><div class="rp-k a"><div class="v">${cnt(['HD','MISS'])}</div><div class="l">Half / Incomplete</div></div><div class="rp-k n"><div class="v">${cnt(['A','L','LU'])}</div><div class="l">Absent / Leave</div></div></div>
+  <div class="rp-nav" style="margin-bottom:10px"><input class="date-filter" style="flex:1;min-width:150px" type="search" placeholder="Search staff…" value="${esc(pyQ)}" oninput="pyQ=this.value;renderPayroll()"><button class="btn btn-ghost btn-sm" onclick="openShortShift()">🕓 Short shift</button></div>
+  ${sorted.length?sorted.map(({e,rec,r})=>{
+    const tags=[r.late?`Late ${r.late}m`:'',r.early?`Early ${r.early}m`:'',r.bl?`Break +${r.bl}m`:'',r.ot?`OT ${r.ot}m`:'',r.boNow?`🍽️ on break since ${r.boNow}`:'',rec&&rec.man?'✏️ edited':''].filter(Boolean);
+    const brk=(r.brk||[]).map(b=>b[0]+'–'+b[1]).join(', ');
+    return `<div class="row-card" style="margin-bottom:8px"><div class="row-top"><div style="min-width:0"><div class="row-title">${esc(e.name)} ${e.code?`<span class="row-sub">#${esc(e.code)}</span>`:''}</div><div class="row-sub">${r.inT?'IN '+r.inT:'No punch'}${r.outT?' · OUT '+r.outT:''}${brk?' · Break '+brk:''}${r.worked?' · '+Math.floor(r.worked/60)+'h '+(r.worked%60)+'m':''}</div>${tags.length?`<div class="row-sub">${tags.map(esc).join(' · ')}</div>`:''}</div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">${pillSt(r.st)}${isT?`<button class="btn btn-primary btn-sm" onclick="pyPunch('${e.id}')">Punch</button>`:''}<button class="btn btn-ghost btn-sm" onclick="openDayEdit('${e.id}','${pyDate}')">Edit</button></div></div></div>`;}).join(''):'<div class="empty-mini">Koi staff nahi. Staff tab me add karo.</div>'}`;
+}
+function ymDay(d,n){const dt=new Date(d+'T00:00:00');dt.setDate(dt.getDate()+n);const x=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');return x>todayISO()?todayISO():x;}
+async function pyWriteAtt(e,date,patch){
+  let rec=attRec(e.id,date);
+  if(!rec){rec={id:crypto.randomUUID(),staffId:e.id,date,pn:[],in:'',out:'',brk:[],st:'',lateOv:null,otOv:null,note:'',man:false};ATT.push(rec);}
+  Object.assign(rec,patch);
+  _attMapSrc=null;
+  return setList('dieshop:att',ATT);
+}
+async function pyPunch(id){
+  const e=STAFF.find(x=>x.id===id);if(!e)return;const S=paySet(),date=todayISO(),hm=nowHM();
+  const rec=attRec(id,date),pn=((rec&&rec.pn)||[]).slice();
+  if(pn.length){const lm=pmins(pn[pn.length-1]);if(Math.abs(pmins(hm)-lm)<5&&!confirm(e.name+' ka last punch '+pn[pn.length-1]+' pe tha. Dobara punch karein?'))return;}
+  pn.push(hm);const f=pnFix(pn,false,pShift(e,pRulesOf(e,S)).b);
+  const label=pn.length===1?'IN':f.out?'OUT (home)':f.bo?'BREAK OUT':'BACK from break';
+  const patch={pn,in:f.in,out:f.out,brk:f.brk};if(rec&&rec.man)patch.man=false;
+  if(await pyWriteAtt(e,date,patch)){showToast('✅ '+e.name+' — '+label+' '+hm);renderPayroll();}
+}
+function openDayEdit(id,date){
+  const e=STAFF.find(x=>x.id===id);if(!e)return;const S=paySet(),rec=attRec(id,date)||{},r=dayCalc(e,rec,date,S);
+  document.getElementById('modalTitle').textContent=e.name+' · '+fmtDate(date);
+  document.getElementById('modalBody').innerHTML=`
+   <div class="row-sub">Abhi: ${pillSt(r.st)} ${r.inT?' IN '+r.inT:''}${r.outT?' · OUT '+r.outT:''}${rec.pn&&rec.pn.length?'<br>Punches: '+rec.pn.join(', '):''}</div>
+   <div class="field"><label>Status</label><select id="de_st">${[['','Automatic'],['P','Present'],['HD','Half day'],['A','Absent'],['L','Leave (paid)'],['LU','Leave (unpaid)'],['WO','Weekly off']].map(([v,l])=>`<option value="${v}" ${(rec.st||'')===v?'selected':''}>${l}</option>`).join('')}</select></div>
+   <div class="field-row"><div class="field"><label>IN</label><input id="de_in" type="time" value="${esc(rec.in||'')}"></div><div class="field"><label>OUT</label><input id="de_out" type="time" value="${esc(rec.out||'')}"></div></div>
+   <div class="field-row"><div class="field"><label>Late minutes (khali = auto)</label><input id="de_late" type="number" min="0" inputmode="numeric" value="${rec.lateOv??''}"></div><div class="field"><label>OT minutes (khali = auto)</label><input id="de_ot" type="number" min="0" inputmode="numeric" value="${rec.otOv??''}"></div></div>
+   <div class="field"><label>Note</label><input id="de_note" value="${esc(rec.note||'')}"></div>
+   ${rec.id?`<a href="#" onclick="event.preventDefault();pyClearDay('${id}','${date}')" style="color:var(--red);font-size:13px">Is din ka record hata do</a>`:''}`;
+  document.getElementById('modalSaveBtn').style.display='';document.getElementById('modalSaveBtn').onclick=()=>pySaveDay(id,date);openModal();
+}
+async function pySaveDay(id,date){
+  const e=STAFF.find(x=>x.id===id);const lo=gv('de_late'),oo=gv('de_ot');
+  const patch={st:gv('de_st'),in:gv('de_in'),out:gv('de_out'),brk:(attRec(id,date)||{}).brk||[],lateOv:lo===''?null:Number(lo),otOv:oo===''?null:Number(oo),note:gv('de_note').trim(),man:true};
+  if(await pyWriteAtt(e,date,patch)){closeModal();showToast('Saved.');renderPayroll();}
+}
+async function pyClearDay(id,date){
+  if(!confirm('Is din ka attendance record delete karein?'))return;const rec=attRec(id,date);if(!rec)return;
+  ATT=ATT.filter(a=>a!==rec);_attMapSrc=null;if(await setList('dieshop:att',ATT)){closeModal();renderPayroll();}
+}
+function openShortShift(){
+  const cur=(paySet().short||{})[pyDate]||{};
+  document.getElementById('modalTitle').textContent='Short shift · '+fmtDate(pyDate);
+  document.getElementById('modalBody').innerHTML=`<div class="row-sub">Is din shift jaldi khatam. Is time ke baad jaane par early fine nahi lagega.</div><div class="field"><label>Shift khatam hone ka time</label><input id="ss_end" type="time" value="${esc(cur.end||'16:00')}"></div><div class="field"><label>Wajah</label><input id="ss_note" value="${esc(cur.note||'')}"></div>${cur.end?`<a href="#" style="color:var(--red)" onclick="event.preventDefault();pySaveShort(true)">Remove — poori shift thi</a>`:''}`;
+  document.getElementById('modalSaveBtn').style.display='';document.getElementById('modalSaveBtn').onclick=()=>pySaveShort(false);openModal();
+}
+async function pySaveShort(rm){
+  const S=paySet(),sh=Object.assign({},S.short);if(rm)delete sh[pyDate];else{if(!gv('ss_end')){showToast('Time daalo.',true);return;}sh[pyDate]={end:gv('ss_end'),note:gv('ss_note').trim()};}
+  if(await paySaveSet({short:sh})){closeModal();renderPayroll();}
+}
+async function paySaveSet(patch){const cur=(()=>{try{return JSON.parse(SETTINGS.pay_settings||'{}')||{};}catch(e){return {};}})();const o=Object.assign({},cur,patch,{_at:new Date().toISOString(),_by:(ME&&ME.name)||''});const ok=await setSetting('pay_settings',JSON.stringify(o));if(!ok)showToast('Save nahi hua. Internet check karo.',true);return ok;}
+
+/* ---------- Leave & holidays ---------- */
+function leaveUsed(e,S){const y=todayISO().slice(0,4);const from=y+'-01-01'>S.goLive?y+'-01-01':S.goLive;let p=0,u=0;ATT.forEach(a=>{if(a.staffId!==e.id||a.date<from||a.date.slice(0,4)!==y)return;if(a.st==='L')p++;else if(a.st==='LU')u++;});return {p,u};}
+function pyLeave(S){
+  const L=payStaff().filter(pyMatch);
+  const hol=(S.holidays||[]).slice().sort((a,b)=>b.date.localeCompare(a.date)),sh=Object.entries(S.short||{}).sort((a,b)=>b[0].localeCompare(a[0]));
+  return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn btn-primary btn-sm" onclick="openGiveLeave()">+ Give leave</button><button class="btn btn-ghost btn-sm" onclick="openHoliday()">+ Shop holiday</button></div>
+  <div class="rp-card"><h3>Leave this year</h3><div class="rp-body">${L.length?`<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="text-align:left"><th style="padding:8px 14px">Staff</th><th>Paid taken</th><th>Balance</th><th>Unpaid</th></tr>${L.map(e=>{const u=leaveUsed(e,S),q=(e.leaveYear===null||e.leaveYear===undefined)?S.leaveYear:e.leaveYear,b=q-u.p;return `<tr style="border-top:1px solid var(--border)"><td style="padding:8px 14px">${esc(e.name)}</td><td>${u.p}</td><td style="${b<0?'color:var(--red);font-weight:700':''}">${b}</td><td>${u.u}</td></tr>`;}).join('')}</table>`:'<div class="empty-mini">Staff nahi.</div>'}</div></div>
+  <div class="rp-card"><h3>Shop holidays <span class="ct">${hol.length}</span></h3>${hol.length?hol.map(h=>`<div class="rp-item"><span style="flex:1">${fmtDate(h.date)} · ${esc(h.name||'Holiday')}</span><a href="#" style="color:var(--red);font-size:12px" onclick="event.preventDefault();pyDelHoliday('${h.date}')">remove</a></div>`).join(''):'<div class="empty-mini" style="padding:10px 14px">Koi nahi. Holiday sabko paid milti hai.</div>'}</div>
+  <div class="rp-card"><h3>Short shift days <span class="ct">${sh.length}</span></h3>${sh.length?sh.map(([d,v])=>`<div class="rp-item"><span style="flex:1">${fmtDate(d)} · till ${esc(v.end)} ${esc(v.note||'')}</span><a href="#" style="color:var(--red);font-size:12px" onclick="event.preventDefault();pyDelShort('${d}')">remove</a></div>`).join(''):'<div class="empty-mini" style="padding:10px 14px">Koi nahi.</div>'}</div>`;
+}
+function openGiveLeave(){
+  const L=payStaff();if(!L.length){showToast('Pehle staff add karo.',true);return;}
+  document.getElementById('modalTitle').textContent='Give leave';
+  document.getElementById('modalBody').innerHTML=`<div class="field"><label>Staff *</label><select id="gl_e">${L.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></div>
+  <div class="field-row"><div class="field"><label>From</label><input id="gl_a" type="date" value="${todayISO()}"></div><div class="field"><label>To</label><input id="gl_b" type="date" value="${todayISO()}"></div></div>
+  <div class="field"><label>Type</label>${chipPick('gl_t',['Paid','Unpaid'],'Paid')}<div class="row-sub">Paid = pay nahi katega · Unpaid = us din ki pay kategi</div></div>
+  <div class="field"><label>Wajah</label><input id="gl_r"></div><div class="row-sub">Weekly off aur shop holiday apne aap chhod diye jaate hain. Max 62 din.</div>`;
+  document.getElementById('modalSaveBtn').style.display='';document.getElementById('modalSaveBtn').onclick=saveGiveLeave;openModal();
+}
+async function saveGiveLeave(){
+  const e=STAFF.find(x=>x.id===gv('gl_e')),a=gv('gl_a'),b=gv('gl_b'),S=paySet();if(!e||!a||!b||b<a){showToast('Dates check karo.',true);return;}
+  const st=gv('gl_t')==='Unpaid'?'LU':'L',reason=gv('gl_r').trim();let n=0;const dt=new Date(a+'T00:00:00'),end=new Date(b+'T00:00:00');
+  const woDay=(e.weekOff===null||e.weekOff===undefined)?S.weekOff:e.weekOff;
+  for(let i=0;dt<=end&&i<62;i++,dt.setDate(dt.getDate()+1)){
+    const d=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+    if(dt.getDay()===Number(woDay)||S.holidays.some(h=>h.date===d)||(e.joinDate&&d<e.joinDate))continue;
+    let rec=attRec(e.id,d);if(!rec){rec={id:crypto.randomUUID(),staffId:e.id,date:d,pn:[],in:'',out:'',brk:[],st:'',lateOv:null,otOv:null,note:'',man:false};ATT.push(rec);}
+    Object.assign(rec,{st,note:'Leave'+(reason?' — '+reason:''),man:true});n++;
+  }
+  _attMapSrc=null;if(await setList('dieshop:att',ATT)){closeModal();showToast(n+' din ki leave likh di.');renderPayroll();}
+}
+function openHoliday(){
+  document.getElementById('modalTitle').textContent='Shop holiday';
+  document.getElementById('modalBody').innerHTML=`<div class="row-sub">Dukan band — sabko paid.</div><div class="field"><label>Date</label><input id="ho_d" type="date" value="${todayISO()}"></div><div class="field"><label>Kis liye (jaise Eid)</label><input id="ho_n"></div>`;
+  document.getElementById('modalSaveBtn').style.display='';document.getElementById('modalSaveBtn').onclick=async()=>{const S=paySet(),d=gv('ho_d');if(!d)return;const h=S.holidays.filter(x=>x.date!==d);h.push({date:d,name:gv('ho_n').trim(),by:(ME&&ME.name)||''});if(await paySaveSet({holidays:h})){closeModal();renderPayroll();}};openModal();
+}
+async function pyDelHoliday(d){if(!confirm('Holiday hata dein?'))return;const S=paySet();if(await paySaveSet({holidays:S.holidays.filter(h=>h.date!==d)}))renderPayroll();}
+async function pyDelShort(d){if(!confirm('Short shift hata dein?'))return;const S=paySet(),sh=Object.assign({},S.short);delete sh[d];if(await paySaveSet({short:sh}))renderPayroll();}
+
+/* ---------- Salary ---------- */
+function monthStatus(ym){const m=PAYM.find(x=>x.ym===ym);return (m&&m.status)||'draft';}
+function pySal(S){
+  const L=payStaff().filter(pyMatch),ym=pyYm,fin=monthStatus(ym)==='final',t=todayISO().slice(0,7);
+  const rows=L.map(e=>({e,m:monthCalc(e,ym,S,payRowOf(ym,e.id))}));
+  const tot=rows.reduce((s,x)=>s+x.m.net,0),paid=rows.reduce((s,x)=>s+x.m.paid.reduce((a,p)=>a+(Number(p.amt)||0),0),0),adv=rows.reduce((s,x)=>s+x.m.adv+x.m.loan,0);
+  const miss=rows.filter(x=>x.m.missDays.length);
+  const pm=PAYM.find(x=>x.ym===ym);
+  return `<div class="rp-nav"><button class="nb" onclick="pyYm=ymShift(pyYm,-1);renderPayroll()" aria-label="Previous month">‹</button><b style="min-width:130px;text-align:center">${ymLabel(ym)}</b><button class="nb" ${ym>=t?'disabled':''} onclick="pyYm=ymShift(pyYm,1);renderPayroll()" aria-label="Next month">›</button></div>
+  ${ym<S.goLive.slice(0,7)?`<div class="row-sub" style="margin:8px 0">Is mahine se pehle ki salary purane system me hai (start: ${esc(S.goLive)}).</div>`:''}
+  ${miss.length?`<div class="row-card" style="margin:10px 0;border-color:var(--amber,#c9831a)">⚠️ Incomplete punch: ${miss.map(x=>esc(x.e.name)+' ('+x.m.missDays.map(d=>+d.slice(8)).join(',')+')').join(' · ')}. Pehle Attendance me theek karo, tab Finalise hoga.</div>`:''}
+  <div class="rp-kpis"><div class="rp-k n"><div class="v">${fmtMoney(tot)}</div><div class="l">${fin?'Total salary':'Total so far'}</div></div><div class="rp-k g"><div class="v">${fmtMoney(paid)}</div><div class="l">Already paid</div></div><div class="rp-k a"><div class="v">${fmtMoney(Math.max(0,tot-paid))}</div><div class="l">Still to pay</div></div><div class="rp-k n"><div class="v">${fmtMoney(adv)}</div><div class="l">Advance/loan cut</div></div></div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 10px"><span class="plate ${fin?'green':'amber'}">${fin?'🔒 Final'+(pm&&pm.finalBy?' · '+esc(pm.finalBy):''):'✏️ Draft — badal sakte ho'}</span>${fin?`<button class="btn btn-ghost btn-sm" onclick="pyReopen('${ym}')">🔓 Reopen</button>`:`<button class="btn btn-primary btn-sm" onclick="pyFinalise('${ym}')">🔒 Finalise</button>`}<input class="date-filter" style="flex:1;min-width:140px" type="search" placeholder="Search staff…" value="${esc(pyQ)}" oninput="pyQ=this.value;renderPayroll()"></div>
+  ${rows.length?rows.map(({e,m})=>{const pd=m.paid.reduce((a,p)=>a+(Number(p.amt)||0),0),bal=m.net-pd;
+    return `<div class="row-card" style="margin-bottom:8px;cursor:pointer" onclick="openSalDetail('${e.id}','${ym}')"><div class="row-top"><div style="min-width:0"><div class="row-title">${esc(e.name)}</div><div class="row-sub">P ${m.c.P+m.c.WOW+m.c.WOH} · Half ${m.c.HD} · Absent ${m.c.A} · Leave ${m.c.L+m.c.LU}${m.c.MISS?` · <b style="color:var(--amber)">⚠️ ${m.c.MISS} incomplete</b>`:''}</div><div class="row-sub">${m.pay}/${m.n} days${m.otAmt?` · OT +${fmtMoney(m.otAmt)}`:''}${m.fineAmt?` · Fine −${fmtMoney(m.fineAmt)}`:''}${(m.adv+m.loan)?` · Adv −${fmtMoney(m.adv+m.loan)}`:''}</div></div><div style="text-align:right"><div style="font-weight:800;font-size:16px">${fmtMoney(m.net)}</div><div class="row-sub">${!m.net?'No pay':bal<=0?'✓ Paid':pd?'Balance '+fmtMoney(bal):'Pay baaki'}</div></div></div></div>`;}).join(''):'<div class="empty-mini">Staff nahi.</div>'}`;
+}
+function payLines(e,m,S){
+  const L=[],f=fmtMoney,c=m.c;
+  L.push({t:'h',a:'1. Attendance ('+m.n+' din ka mahina)'});
+  [['P','Present'],['IN','In (aaj)'],['HD','Half day'],['A','Absent'],['L','Leave (paid)'],['LU','Leave (unpaid)'],['WO','Weekly off'],['H','Shop holiday'],['WOW','Off-day par full kaam'],['WOH','Off-day par kuch ghante'],['MISS','Incomplete punch']].forEach(([k,l])=>{if(c[k])L.push({t:k==='A'||k==='LU'?'bad':'n',a:l,b:c[k]});});
+  L.push({t:'h',a:'2. Paid days'});
+  if(c.P+c.IN)L.push({t:'n',a:'Present / In',b:'+'+(c.P+c.IN)});if(c.L)L.push({t:'n',a:'Paid leave',b:'+'+c.L});if(c.WO)L.push({t:'n',a:'Weekly off',b:'+'+c.WO});if(c.H)L.push({t:'n',a:'Shop holiday',b:'+'+c.H});if(c.MISS)L.push({t:'n',a:'Incomplete (poora din)',b:'+'+c.MISS});
+  if(c.HD)L.push({t:'n',a:'Half day '+c.HD+' × ½',b:'+'+(c.HD/2)});if(c.WOW)L.push({t:'good',a:'Off-day full kaam '+c.WOW+' × 2',b:'+'+(c.WOW*2)});if(c.WOH)L.push({t:'good',a:'Off-day ghante',b:'+'+(c.WOH+Math.round(m.friX*100)/100)});
+  if(m.woCut)L.push({t:'bad',a:'Weekly off cut ('+m.chutti+' chhutti din)',b:'−'+m.woCut});else if(m.chutti===1)L.push({t:'mu',a:'1 chhutti din — weekly off nahi katta'});
+  L.push({t:'s',a:'Total paid days',b:Math.round(m.pay*100)/100+' / '+m.n});
+  L.push({t:'h',a:'3. Din ki kamai'});L.push({t:'n',a:'1 din = '+f(m.basic)+' ÷ '+m.n,b:f(Math.round(m.perDay*100)/100)});L.push({t:'s',a:f(Math.round(m.perDay*100)/100)+' × '+Math.round(m.pay*100)/100,b:f(m.earned)});
+  L.push({t:'mu',a:'1 ghanta = ₹'+(m.perMin*60).toFixed(2)+' ('+Math.round(m.shiftLen/60*10)/10+' ghante ki shift)'});
+  if(m.otAmt||m.otMin){L.push({t:'h',a:'4. Overtime (+)'});L.push({t:'good',a:'OT '+Math.floor(m.otMin/60)+'h '+(m.otMin%60)+'m',b:'+'+f(m.otAmt)});if(m.hasO)L.push({t:'mu',a:'✏️ OT badla: ₹'+m.autoOt+' → ₹'+m.otAmt+(m.ovNote?' ('+m.ovNote+')':'')});}
+  if(m.fineAmt||m.fineMin){L.push({t:'h',a:'5. Late / early fine (−)'});if(m.lateMin)L.push({t:'n',a:'Late aaye ('+m.lateDays+' din)'+(m.lateFreed?', '+m.lateFreed+' maaf':''),b:m.lateMin+' min'});if(m.earlyMin)L.push({t:'n',a:'Jaldi gaye',b:m.earlyMin+' min'});if(m.blMin)L.push({t:'n',a:'Break se der se aaye',b:m.blMin+' min'});L.push({t:'bad',a:'Fine',b:'−'+f(m.fineAmt)});if(m.hasF)L.push({t:'mu',a:'✏️ Fine badla: ₹'+m.autoFine+' → ₹'+m.fineAmt+(m.ovNote?' ('+m.ovNote+')':'')});}
+  if(m.adv||m.loan||m.adj){L.push({t:'h',a:'6. Katauti / jodna'});(ADVS||[]).filter(a=>a.staffId===e.id).forEach(a=>{const d=advDue(a,pyYmOf(m));if(d>0)L.push({t:'bad',a:(a.kind==='loan'?'Loan kist':'Advance')+' ('+fmtDate(a.date)+')'+(a.note?' '+a.note:''),b:'−'+f(d)});});if(m.adj)L.push({t:m.adj>0?'good':'bad',a:'Adjustment'+(m.adjNote?' — '+m.adjNote:''),b:(m.adj>0?'+':'−')+f(Math.abs(m.adj))});if(m.cutShort)L.push({t:'mu',a:'Salary kam thi — '+f(m.cutShort)+' agle mahine katega'});}
+  L.push({t:'h',a:'Take-home'});if(m.roundOff)L.push({t:'mu',a:'Round off (₹10)',b:(m.roundOff>0?'+':'−')+f(Math.abs(m.roundOff))});L.push({t:'t',a:'Take-home',b:f(m.net)});
+  const pd=m.paid.reduce((a,p)=>a+(Number(p.amt)||0),0);if(pd){L.push({t:'n',a:'Paid',b:f(pd)});L.push({t:'s',a:'Balance',b:f(m.net-pd)});}
+  return L;
+}
+let _pyYmCur='';const pyYmOf=()=>_pyYmCur;
+function linesHtml(L){return L.map(x=>{const col=x.t==='bad'?'color:var(--red)':x.t==='good'?'color:var(--green)':x.t==='mu'?'color:var(--ink-faint)':'';if(x.t==='h')return `<div style="margin:12px 0 4px;font-weight:800;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--steel)">${esc(x.a)}</div>`;return `<div style="display:flex;justify-content:space-between;gap:10px;padding:4px 0;${col};${x.t==='s'||x.t==='t'?'font-weight:800;border-top:1px solid var(--border)':''};${x.t==='t'?'font-size:17px':''}"><span>${esc(x.a)}</span><span>${x.b===undefined?'':esc(x.b)}</span></div>`;}).join('');}
+function openSalDetail(id,ym){
+  const e=STAFF.find(x=>x.id===id);if(!e)return;const S=paySet(),pr=payRowOf(ym,id);_pyYmCur=ym;const m=monthCalc(e,ym,S,pr),fin=monthStatus(ym)==='final',pd=m.paid.reduce((a,p)=>a+(Number(p.amt)||0),0),bal=m.net-pd;
+  document.getElementById('modalTitle').textContent=e.name+' · '+ymLabel(ym);
+  document.getElementById('modalBody').innerHTML=`
+   <div class="row-sub">Basic ${fmtMoney(m.basic)}/month · ${fin?'🔒 Final':'✏️ Draft'}${m.c.MISS?' · <b style="color:var(--amber)">⚠️ Incomplete punch hai</b>':''}</div>
+   ${linesHtml(payLines(e,m,S))}
+   ${m.paid.length?`<div style="margin-top:8px"><b>Paid list</b>${m.paid.map(p=>`<div class="row-sub">${fmtDate(p.date)} · ${fmtMoney(p.amt)} · ${esc(p.by||'')}</div>`).join('')}</div>`:''}
+   <div class="rp-card" style="margin-top:14px"><h3>Khud badlo</h3><div style="padding:12px 14px">
+     <div class="field-row"><div class="field"><label>Fine ₹ (khali = auto)</label><input id="sd_fine" type="number" min="0" inputmode="decimal" value="${pr.fineOv??''}" ${fin?'disabled':''}></div><div class="field"><label>OT ₹ (khali = auto)</label><input id="sd_ot" type="number" min="0" inputmode="decimal" value="${pr.otOv??''}" ${fin?'disabled':''}></div></div>
+     <div class="field-row"><div class="field"><label>Adjustment ₹ (+bonus / −katauti)</label><input id="sd_adj" type="number" inputmode="decimal" value="${pr.adj??''}"></div><div class="field"><label>Wajah</label><input id="sd_note" value="${esc(pr.adjNote||pr.ovNote||'')}"></div></div>
+     <button class="btn btn-ghost btn-sm" onclick="pySaveOv('${id}','${ym}')">💾 Save</button>${fin?'<div class="row-sub">Final mahine me fine/OT badalne ke liye pehle Reopen karo.</div>':''}</div></div>
+   ${m.net>0&&bal>0?`<div class="rp-card"><h3>Salary do — baaki ${fmtMoney(bal)}</h3><div style="padding:12px 14px"><div class="field"><label>Amount ₹</label><input id="sd_pay" type="number" inputmode="decimal" value="${bal}"></div><button class="btn btn-primary btn-sm" onclick="pyMarkPaid('${id}','${ym}')">✅ Mark paid</button></div></div>`:''}
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-ghost btn-sm" onclick="pySlip('${id}','${ym}')">🧾 Salary slip / PDF</button><button class="btn btn-ghost btn-sm" onclick="pyWaSlip('${id}','${ym}')">📲 WhatsApp</button></div>`;
+  openModal();document.getElementById('modalSaveBtn').style.display='none';
+}
+async function pySaveOv(id,ym){
+  const fin=monthStatus(ym)==='final',pr=payRowOf(ym,id),adj=gv('sd_adj'),note=gv('sd_note').trim();
+  const patch={adj:adj===''?0:Number(adj),adjNote:note};
+  if(!fin){const fo=gv('sd_fine'),oo=gv('sd_ot');patch.fineOv=fo===''?null:Number(fo);patch.otOv=oo===''?null:Number(oo);patch.ovNote=note;}
+  if(await savePayRow(ym,id,patch)){showToast('Saved.');openSalDetail(id,ym);renderPayroll();}
+}
+async function pyMarkPaid(id,ym){
+  const amt=Number(gv('sd_pay'));if(!(amt>0)){showToast('Amount daalo.',true);return;}
+  if(!confirm(staffName(id)+' ko '+fmtMoney(amt)+' salary paid mark karein?'))return;
+  const pr=payRowOf(ym,id),paid=(pr.paid||[]).concat([{amt,date:todayISO(),by:(ME&&ME.name)||''}]);
+  if(await savePayRow(ym,id,{paid})){showToast('Paid mark ho gaya.');openSalDetail(id,ym);renderPayroll();}
+}
+async function pyFinalise(ym){
+  const S=paySet();if(ym<S.goLive.slice(0,7)){showToast('Ye mahina start date se pehle ka hai.',true);return;}
+  const L=payStaff();const calc=L.map(e=>({e,m:monthCalc(e,ym,S,Object.assign({},payRowOf(ym,e.id),{frozen:null}))}));
+  const miss=calc.filter(x=>x.m.missDays.length);if(miss.length){alert('Finalise nahi ho sakta. Incomplete punch: '+miss.map(x=>x.e.name+' ('+x.m.missDays.map(d=>+d.slice(8)).join(',')+')').join(', '));return;}
+  const total=calc.reduce((s,x)=>s+x.m.net,0);
+  if(!confirm('🔒 '+ymLabel(ym)+' ki salary finalise karein?\n'+L.length+' staff · Total '+fmtMoney(total)+'\nIske baad attendance badalne se salary nahi badlegi. Advance ki kist bhi lock ho jayegi.'))return;
+  let m=PAYM.find(x=>x.ym===ym);if(!m){m={id:crypto.randomUUID(),ym,rows:{},status:'draft',finalBy:'',finalAt:null};PAYM.push(m);}
+  m.rows=Object.assign({},m.rows);
+  calc.forEach(({e,m:x})=>{const old=m.rows[e.id]||{};m.rows[e.id]=Object.assign({},old,{frozen:{pay:x.pay,n:x.n,basic:x.basic,perDay:x.perDay,perMin:x.perMin,earned:x.earned,otMin:x.otMin,otAmt:x.otAmt,autoOt:x.autoOt,fineMin:x.fineMin,fineAmt:x.fineAmt,autoFine:x.autoFine,lateMin:x.lateMin,earlyMin:x.earlyMin,blMin:x.blMin,lateDays:x.lateDays,lateFreed:x.lateFreed,adv:x.adv,loan:x.loan,cutShort:x.cutShort,adj:x.adj,netRaw:x.netRaw,net:x.net,roundOff:x.roundOff,woCut:x.woCut,chutti:x.chutti,friX:x.friX,c:x.c,days:[],missDays:[],shiftLen:x.shiftLen,hasF:x.hasF,hasO:x.hasO,ovNote:x.ovNote,adjNote:x.adjNote}});});
+  m.status='final';m.finalBy=(ME&&ME.name)||'';m.finalAt=new Date().toISOString();
+  /* record advance/loan cuts */
+  L.forEach(e=>{const x=calc.find(c=>c.e===e).m;['adv','loan'].forEach(k=>{let rem=k==='adv'?x.adv:x.loan;(ADVS||[]).filter(a=>a.staffId===e.id&&a.kind===k).forEach(a=>{const d=Math.min(advDue(a,ym),rem);if(d>0){a.recs=Object.assign({},a.recs||{});a.recs[ym]=d;rem-=d;}});});});
+  const ok1=await setList('dieshop:payadv',ADVS),ok2=await setList('dieshop:paymonths',PAYM);
+  if(ok1&&ok2){showToast('🔒 Finalised.');renderPayroll();}
+}
+async function pyReopen(ym){
+  if(!confirm('🔓 '+ymLabel(ym)+' Reopen karein? Is mahine ki advance kist bhi hat jayegi.'))return;
+  const m=PAYM.find(x=>x.ym===ym);if(!m)return;m.rows=Object.assign({},m.rows);Object.keys(m.rows).forEach(id=>{const r=Object.assign({},m.rows[id]);delete r.frozen;m.rows[id]=r;});m.status='draft';m.finalBy='';m.finalAt=null;
+  (ADVS||[]).forEach(a=>{if(a.recs&&a.recs[ym]!==undefined){a.recs=Object.assign({},a.recs);delete a.recs[ym];}});
+  if(await setList('dieshop:payadv',ADVS)&&await setList('dieshop:paymonths',PAYM)){showToast('🔓 Reopened.');renderPayroll();}
+}
+/* slip */
+function pySlip(id,ym){
+  const e=STAFF.find(x=>x.id===id);if(!e)return;const S=paySet();_pyYmCur=ym;const m=monthCalc(e,ym,S,payRowOf(ym,id)),L=payLines(e,m,S),co=SETTINGS.business_name||'Die Shop';
+  const rows=m.days&&m.days.length?m.days.map(d=>`<tr><td>${+d.date.slice(8)} ${new Date(d.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short'})}</td><td>${d.inT||''}</td><td>${d.outT||''}</td><td>${esc(PST_LABEL[d.st]||d.st)}</td><td>${d.late||''}</td><td>${d.early||''}</td><td>${d.ot||''}</td></tr>`).join(''):'';
+  const w=window.open('','_blank');if(!w){showToast('Popup block hai — allow karo.',true);return;}
+  const f=fmtMoney,pd=m.paid.reduce((a,p)=>a+(Number(p.amt)||0),0);
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Salary-${esc(e.name)}-${ym}</title><style>body{font-family:system-ui,Arial;margin:24px;color:#111;max-width:760px}h1{margin:0;font-size:20px}.g{display:grid;grid-template-columns:1fr 1fr;gap:4px 20px;margin:12px 0;font-size:13px}.k{display:flex;gap:8px;margin:12px 0}.k div{flex:1;border:1px solid #ccc;border-radius:8px;padding:8px}.k b{display:block;font-size:16px}.t{background:#111;color:#fff}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #ddd;padding:3px 6px;text-align:left}.sg{display:flex;justify-content:space-between;margin-top:50px;font-size:12px}@media print{button{display:none}}</style></head><body><button onclick="print()">🖨️ Print / Save as PDF</button><h1>${esc(co)}</h1><div style="color:#666;font-size:13px">Salary Slip · ${ymLabel(ym)}</div>
+  <div class="g"><div><b>Name:</b> ${esc(e.name)}</div><div><b>Staff ID:</b> ${esc(e.code||'—')}</div><div><b>Job:</b> ${esc(e.designation||'—')}</div><div><b>Joining:</b> ${e.joinDate?fmtDate(e.joinDate):'—'}</div><div><b>Salary/month:</b> ${f(m.basic)}</div><div><b>Shift:</b> ${esc(e.shiftStart||S.shiftStart)}–${esc(e.shiftEnd||S.shiftEnd)}</div></div>
+  <div class="k"><div>Paid days<b>${Math.round(m.pay*100)/100} / ${m.n}</b></div><div>Din ki kamai<b>${f(m.earned)}</b></div><div>OT / Fine<b>+${f(m.otAmt)} / −${f(m.fineAmt)}</b></div><div class="t">Take-home<b>${f(m.net)}</b></div></div>
+  ${L.map(x=>x.t==='h'?`<div style="margin:10px 0 3px;font-weight:700;font-size:12px;text-transform:uppercase">${esc(x.a)}</div>`:`<div style="display:flex;justify-content:space-between;font-size:13px;padding:2px 0;${x.t==='s'||x.t==='t'?'font-weight:700;border-top:1px solid #ddd':''}"><span>${esc(x.a)}</span><span>${x.b===undefined?'':esc(x.b)}</span></div>`).join('')}
+  ${rows?`<div style="margin:14px 0 4px;font-weight:700;font-size:12px;text-transform:uppercase">Daily attendance</div><table><tr><th>Day</th><th>IN</th><th>OUT</th><th>Status</th><th>Late</th><th>Early</th><th>OT</th></tr>${rows}</table>`:'<div style="font-size:12px;color:#666;margin-top:10px">(Finalised mahine ka daily detail slip me nahi hai.)</div>'}
+  <div class="sg"><span>Staff signature</span><span>Owner signature</span></div></body></html>`);w.document.close();
+}
+function pyWaSlip(id,ym){
+  const e=STAFF.find(x=>x.id===id);if(!e)return;const S=paySet();_pyYmCur=ym;const m=monthCalc(e,ym,S,payRowOf(ym,id)),f=fmtMoney;
+  let t=`*Salary ${ymLabel(ym)}* — ${e.name}\nBasic: ${f(m.basic)} (1 din ${f(Math.round(m.perDay))})\nPaid days: ${Math.round(m.pay*100)/100}/${m.n}\nKamai: ${f(m.earned)}`;
+  if(m.otAmt)t+=`\nOT: +${f(m.otAmt)}`;if(m.fineAmt)t+=`\nFine: −${f(m.fineAmt)}`;if(m.adv)t+=`\nAdvance kata: −${f(m.adv)}`;if(m.loan)t+=`\nLoan kist: −${f(m.loan)}`;if(m.adj)t+=`\nAdjustment: ${m.adj>0?'+':'−'}${f(Math.abs(m.adj))}`;t+=`\n*Take-home: ${f(m.net)}*`;
+  const ph=String(e.phone||'').replace(/\D/g,'').slice(-10);window.open('https://wa.me/'+(ph?'91'+ph:'')+'?text='+encodeURIComponent(t),'_blank');
+}
+
+/* ---------- Advance / Loan ---------- */
+function pyAdv(S){
+  const k=pyAdvKind,L=(ADVS||[]).filter(a=>a.kind===k&&!a.cancel).sort((a,b)=>b.date.localeCompare(a.date));const tb=L.reduce((s,a)=>s+advBal(a),0);
+  return `<div class="rp-nav" style="margin-bottom:10px"><button class="chip-btn" style="${k==='adv'?'background:var(--navy,#1c2b4a);color:#fff':''}" onclick="pyAdvKind='adv';renderPayroll()">💸 Advance</button><button class="chip-btn" style="${k==='loan'?'background:var(--navy,#1c2b4a);color:#fff':''}" onclick="pyAdvKind='loan';renderPayroll()">🏦 Loan</button><button class="btn btn-primary btn-sm" style="margin-left:auto" onclick="openAdvForm('${k}')">+ ${k==='loan'?'Loan':'Advance'} do</button></div>
+  <div class="rp-kpis"><div class="rp-k a"><div class="v">${fmtMoney(tb)}</div><div class="l">Baaki wapas aana</div></div><div class="rp-k n"><div class="v">${new Set(L.filter(a=>advBal(a)>0).map(a=>a.staffId)).size}</div><div class="l">Staff</div></div></div>
+  ${L.length?L.map(a=>{const b=advBal(a),done=Object.entries(a.recs||{}).sort().map(([m,v])=>ymLabel(m).slice(0,3)+' '+fmtMoney(v)).join(', ');return `<div class="row-card" style="margin-bottom:8px"><div class="row-top"><div style="min-width:0"><div class="row-title">${esc(staffName(a.staffId))} · ${fmtMoney(a.amount)}</div><div class="row-sub">${fmtDate(a.date)}${a.note?' · '+esc(a.note):''}</div><div class="row-sub">${a.plan==='emi'||a.kind==='loan'?'Kist '+fmtMoney(a.emi)+'/mahina':'Agli salary se poora'} · shuru ${esc(a.startYm||ymShift(a.date.slice(0,7),1))}</div>${done?`<div class="row-sub">Kata: ${esc(done)}</div>`:''}</div><div style="text-align:right"><div style="font-weight:800">${fmtMoney(b)}</div><div class="row-sub">${b>0?'baaki':'✓ clear'}</div>${isOwner()?`<a href="#" style="color:var(--red);font-size:12px" onclick="event.preventDefault();pyCancelAdv('${a.id}')">cancel</a>`:''}</div></div></div>`;}).join(''):'<div class="empty-mini">Koi entry nahi.</div>'}`;
+}
+function openAdvForm(kind){
+  const L=payStaff();if(!L.length){showToast('Pehle staff add karo.',true);return;}
+  document.getElementById('modalTitle').textContent=kind==='loan'?'Loan do':'Advance do';
+  document.getElementById('modalBody').innerHTML=`<div class="field"><label>Staff *</label><select id="av_e">${L.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></div>
+  <div class="field-row"><div class="field"><label>Amount ₹ *</label><input id="av_a" type="number" min="1" inputmode="decimal"></div><div class="field"><label>Date</label><input id="av_d" type="date" value="${todayISO()}"></div></div>
+  ${kind==='adv'?`<div class="field"><label>Kaise katega</label>${chipPick('av_p',['Agli salary se poora','EMI'],'Agli salary se poora')}</div>`:''}
+  <div class="field-row"><div class="field"><label>Kist ₹/mahina ${kind==='loan'?'*':'(EMI ho to)'}</label><input id="av_m" type="number" min="1" inputmode="decimal"></div><div class="field"><label>Kis mahine se (YYYY-MM)</label><input id="av_s" value="${ymShift(todayISO().slice(0,7),1)}"></div></div>
+  <div class="field"><label>Note</label><input id="av_n"></div><input type="hidden" id="av_k" value="${kind}">`;
+  document.getElementById('modalSaveBtn').style.display='';document.getElementById('modalSaveBtn').onclick=saveAdv;openModal();
+}
+async function saveAdv(){
+  const kind=gv('av_k'),amt=Number(gv('av_a')),emi=Number(gv('av_m'))||0,plan=kind==='loan'||gv('av_p')==='EMI'?'emi':'full';
+  if(!(amt>0)){showToast('Amount daalo.',true);return;}if(plan==='emi'&&!(emi>0)){showToast('Kist amount daalo.',true);return;}
+  if(!/^\d{4}-\d{2}$/.test(gv('av_s'))){showToast('Mahina YYYY-MM me likho.',true);return;}
+  ADVS.push({id:crypto.randomUUID(),kind,staffId:gv('av_e'),date:gv('av_d')||todayISO(),amount:amt,plan,emi:plan==='emi'?emi:0,startYm:gv('av_s'),note:gv('av_n').trim(),recs:{},cancel:false});
+  if(await setList('dieshop:payadv',ADVS)){closeModal();showToast('Save ho gaya.');renderPayroll();}
+}
+async function pyCancelAdv(id){const a=ADVS.find(x=>x.id===id);if(!a)return;if(!confirm('Ye entry cancel karein? (jo kat chuka hai wo wapas nahi hoga)'))return;a.cancel=true;if(await setList('dieshop:payadv',ADVS))renderPayroll();}
+
+/* ---------- Balance ---------- */
+function pyBalData(S){
+  const t=todayISO().slice(0,7),start=S.goLive.slice(0,7);
+  return payStaff().map(e=>{let salDue=0,draftCut=0;const per=[];
+    for(let ym=start;ym<=t;ym=ymShift(ym,1)){const m=monthCalc(e,ym,S,payRowOf(ym,e.id));const pd=m.paid.reduce((a,p)=>a+(Number(p.amt)||0),0);const due=m.net-pd;if(due){salDue+=due;per.push([ym,due,monthStatus(ym)!=='final']);}if(monthStatus(ym)!=='final')draftCut+=m.adv+m.loan;}
+    const advAll=(ADVS||[]).filter(a=>a.staffId===e.id).reduce((s,a)=>s+advBal(a),0);
+    const mb=(BALS||[]).filter(b=>b.staffId===e.id).reduce((s,b)=>s+(b.type==='keep'?b.amount:-b.amount),0);
+    const owed=Math.max(0,advAll-draftCut);
+    return {e,salDue,owed,mb,net:salDue+mb-owed,per};
+  });
+}
+function pyBal(S){
+  const D=pyBalData(S).filter(x=>pyMatch(x.e));const sal=D.reduce((s,x)=>s+Math.max(0,x.salDue),0),rec=D.reduce((s,x)=>s+x.owed,0),pay=D.reduce((s,x)=>s+Math.max(0,x.net),0),owe=D.reduce((s,x)=>s+Math.max(0,-x.net),0);
+  const ents=(BALS||[]).filter(b=>!pyBalFilter||b.staffId===pyBalFilter).sort((a,b)=>b.date.localeCompare(a.date));
+  return `<div class="rp-kpis"><div class="rp-k a"><div class="v">${fmtMoney(sal)}</div><div class="l">Salary baaki</div></div><div class="rp-k n"><div class="v">${fmtMoney(rec)}</div><div class="l">Advance/loan wapas</div></div><div class="rp-k g"><div class="v">${fmtMoney(pay)}</div><div class="l">Net hum denge</div></div><div class="rp-k n"><div class="v">${fmtMoney(owe)}</div><div class="l">Net staff dega</div></div></div>
+  <div style="display:flex;gap:8px;margin:6px 0 10px"><button class="btn btn-primary btn-sm" onclick="openBalForm()">+ Balance entry</button></div>
+  ${D.sort((a,b)=>Math.abs(b.net)-Math.abs(a.net)).map(x=>`<div class="row-card" style="margin-bottom:8px"><div class="row-top"><div style="min-width:0"><div class="row-title">${esc(x.e.name)}</div><div class="row-sub">Salary baaki ${fmtMoney(x.salDue)} · Manual ${fmtMoney(x.mb)} · Advance/loan ${fmtMoney(x.owed)}</div>${x.per.length?`<div class="row-sub">${x.per.map(([m,v,d])=>ymLabel(m).slice(0,3)+' '+fmtMoney(v)+(d?' (draft)':'')).join(' · ')}</div>`:''}</div><div style="text-align:right"><div style="font-weight:800;color:${x.net>0?'var(--green)':x.net<0?'var(--red)':'inherit'}">${fmtMoney(Math.abs(x.net))}</div><div class="row-sub">${x.net>0?'Hum denge':x.net<0?'Staff dega':'✓ Clear'}</div></div></div></div>`).join('')||'<div class="empty-mini">Staff nahi.</div>'}
+  <div class="rp-card"><h3>Manual entries <span class="ct">${ents.length}</span></h3><div style="padding:8px 14px"><select class="date-filter" onchange="pyBalFilter=this.value;renderPayroll()"><option value="">Sab staff</option>${payStaff().map(e=>`<option value="${e.id}" ${pyBalFilter===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</select></div>${ents.map(b=>`<div class="rp-item"><span style="flex:1">${fmtDate(b.date)} · ${esc(staffName(b.staffId))} · ${b.type==='keep'?'Humne roka (+)':b.type==='paid'?'Diya (−)':'Staff ko dena (−)'} ${esc(b.note||'')}</span><b>${fmtMoney(b.amount)}</b>${isOwner()?` <a href="#" style="color:var(--red);font-size:12px" onclick="event.preventDefault();pyDelBal('${b.id}')">delete</a>`:''}</div>`).join('')||'<div class="empty-mini" style="padding:10px 14px">Koi nahi.</div>'}</div>`;
+}
+function openBalForm(){
+  const L=payStaff();if(!L.length){showToast('Pehle staff add karo.',true);return;}
+  document.getElementById('modalTitle').textContent='Balance entry';
+  document.getElementById('modalBody').innerHTML=`<div class="field"><label>Type</label>${chipPick('bl_t',['Humne roka','Humne diya','Staff ko dena'],'Humne roka')}<div class="row-sub">Humne roka = hum staff ke paise rakhe hain (+) · Humne diya = wo paise de diye (−) · Staff ko dena = staff hume dega (−)</div></div><div class="field"><label>Staff *</label><select id="bl_e">${L.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></div><div class="field-row"><div class="field"><label>Amount ₹ *</label><input id="bl_a" type="number" min="1" inputmode="decimal"></div><div class="field"><label>Date</label><input id="bl_d" type="date" value="${todayISO()}"></div></div><div class="field"><label>Note</label><input id="bl_n"></div>`;
+  document.getElementById('modalSaveBtn').style.display='';document.getElementById('modalSaveBtn').onclick=async()=>{const a=Number(gv('bl_a'));if(!(a>0)){showToast('Amount daalo.',true);return;}const tp={'Humne roka':'keep','Humne diya':'paid','Staff ko dena':'owe'}[gv('bl_t')]||'keep';BALS.push({id:crypto.randomUUID(),type:tp,staffId:gv('bl_e'),date:gv('bl_d')||todayISO(),amount:a,note:gv('bl_n').trim()});if(await setList('dieshop:paybal',BALS)){closeModal();renderPayroll();}};openModal();
+}
+async function pyDelBal(id){if(!confirm('Entry delete karein?'))return;BALS=BALS.filter(b=>b.id!==id);if(await setList('dieshop:paybal',BALS))renderPayroll();}
+
+/* ---------- Staff ---------- */
+function pyStaffTab(S){
+  const act=STAFF.filter(e=>e.isActive&&e.inPayroll&&!e.dupOf).filter(pyMatch),oth=STAFF.filter(e=>!(e.isActive&&e.inPayroll)&&!e.dupOf);
+  const card=e=>`<div class="row-card" style="margin-bottom:8px;cursor:pointer" onclick="openStaffForm('${e.id}')"><div class="row-top"><div style="min-width:0"><div class="row-title">${esc(e.name)} ${e.code?`<span class="row-sub">#${esc(e.code)}</span>`:''}</div><div class="row-sub">${esc(e.designation||'—')} · joined ${e.joinDate?fmtDate(e.joinDate):'—'} · ${esc(e.shiftStart||S.shiftStart)}–${esc(e.shiftEnd||S.shiftEnd)}</div></div><div style="text-align:right;font-weight:800">${e.salary>0?fmtMoney(e.salary):'<span class="plate amber">Set salary</span>'}</div></div></div>`;
+  return `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="openStaffForm('')">+ New staff</button><input class="date-filter" style="flex:1;min-width:150px" type="search" placeholder="Search staff…" value="${esc(pyQ)}" oninput="pyQ=this.value;renderPayroll()"></div>${act.map(card).join('')||'<div class="empty-mini">Koi staff nahi. "+ New staff" dabao.</div>'}${oth.length?`<div class="group-label" style="margin:14px 0 6px">Payroll me nahi / inactive (${oth.length})</div>${oth.map(card).join('')}`:''}`;
+}
+function openStaffForm(id){
+  const e=id?STAFF.find(x=>x.id===id):null,S=paySet(),r=(e&&e.rules)||{},ck=(v,d=true)=>(v===undefined||v===null?d:v)?'checked':'';
+  document.getElementById('modalTitle').textContent=e?'Edit staff':'New staff';
+  document.getElementById('modalBody').innerHTML=`
+  <div class="field-row"><div class="field"><label>Naam *</label><input id="sf_n" value="${esc(e?e.name:'')}"></div><div class="field"><label>Staff ID</label><input id="sf_c" value="${esc(e?e.code:'')}"></div></div>
+  <div class="field-row"><div class="field"><label>Basic salary ₹/mahina *</label><input id="sf_s" type="number" min="0" inputmode="decimal" value="${e&&e.salary?e.salary:''}"></div><div class="field"><label>Phone</label><input id="sf_p" type="tel" value="${esc(e?e.phone:'')}"></div></div>
+  <div class="field-row"><div class="field"><label>Kaam / designation</label><input id="sf_d" value="${esc(e?e.designation:'')}"></div><div class="field"><label>Joining date</label><input id="sf_j" type="date" value="${esc(e&&e.joinDate||todayISO())}"></div></div>
+  <div class="field-row"><div class="field"><label>Shift start (khali = ${S.shiftStart})</label><input id="sf_ss" type="time" value="${esc(e?e.shiftStart:'')}"></div><div class="field"><label>Shift end (khali = ${S.shiftEnd})</label><input id="sf_se" type="time" value="${esc(e?e.shiftEnd:'')}"></div></div>
+  <div class="field-row"><div class="field"><label>Break start</label><input id="sf_bs" type="time" value="${esc(e?e.breakStart:'')}"></div><div class="field"><label>Break end</label><input id="sf_be" type="time" value="${esc(e?e.breakEnd:'')}"></div></div>
+  <div class="field-row"><div class="field"><label>Weekly off (khali = common)</label><select id="sf_w"><option value="">Common (${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][S.weekOff]})</option>${['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].map((d,i)=>`<option value="${i}" ${e&&e.weekOff===i?'selected':''}>${d}</option>`).join('')}</select></div><div class="field"><label>Paid leave / saal (khali = ${S.leaveYear})</label><input id="sf_ly" type="number" min="0" value="${e&&e.leaveYear!==null&&e.leaveYear!==undefined?e.leaveYear:''}"></div></div>
+  <details style="margin:8px 0"><summary style="cursor:pointer;font-weight:700">⚙️ Is staff ke apne rules (khali = common rule)</summary><div style="margin-top:8px">${[['grace','Late grace (min)'],['earlyGrace','Early grace (min)'],['otGrace','OT grace (min)'],['lateFree','Free late days/mahina'],['otRate','OT rate ×'],['fineRate','Fine rate ×'],['fineCap','Fine cap ₹/mahina'],['minHalf','Absent se kam ghante'],['halfUpTo','Half day tak ghante']].map(([k,l])=>`<div class="field"><label>${l}</label><input id="sf_r_${k}" type="number" step="any" value="${r[k]!==undefined&&r[k]!==null?r[k]:''}"></div>`).join('')}</div></details>
+  <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="sf_ip" ${ck(e&&e.inPayroll)}> Payroll me hai</label>
+  <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="sf_fo" ${ck(e&&e.fineOn)}> Late fine lagao</label>
+  <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="sf_oo" ${ck(e&&e.otOn)}> OT do</label>
+  <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="sf_wo" ${ck(e&&e.woRule)}> Weekly-off cut rule</label>
+  <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="sf_ac" ${ck(e&&e.isActive)}> Active</label>
+  <input type="hidden" id="sf_id" value="${esc(id||'')}">`;
+  document.getElementById('modalSaveBtn').style.display='';document.getElementById('modalSaveBtn').onclick=saveStaff;openModal();
+}
+async function saveStaff(){
+  const id=gv('sf_id'),name=gv('sf_n').trim();if(!name){showToast('Naam daalo.',true);return;}
+  const ip=document.getElementById('sf_ip').checked,sal=Number(gv('sf_s'))||0;if(ip&&!(sal>0)){showToast('Salary daalo.',true);return;}
+  if(!id&&STAFF.some(x=>x.isActive&&!x.dupOf&&x.name.trim().toLowerCase()===name.toLowerCase())){showToast('Is naam ka staff pehle se hai.',true);return;}
+  const rules={};PRKEYS.forEach(k=>{const v=gv('sf_r_'+k);if(v!=='')rules[k]=Number(v);});
+  const w=gv('sf_w'),ly=gv('sf_ly');
+  const o=Object.assign(id?STAFF.find(x=>x.id===id):{id:crypto.randomUUID(),breakOn:null,notes:''},{name,code:gv('sf_c').trim(),phone:gv('sf_p').trim(),designation:gv('sf_d').trim(),joinDate:gv('sf_j')||null,salary:sal,inPayroll:ip,isActive:document.getElementById('sf_ac').checked,shiftStart:gv('sf_ss'),shiftEnd:gv('sf_se'),breakStart:gv('sf_bs'),breakEnd:gv('sf_be'),weekOff:w===''?null:Number(w),leaveYear:ly===''?null:Number(ly),fineOn:document.getElementById('sf_fo').checked,otOn:document.getElementById('sf_oo').checked,woRule:document.getElementById('sf_wo').checked,rules});
+  if(!id)STAFF.push(o);
+  if(await setList('dieshop:staff',STAFF)){closeModal();showToast('Staff save ho gaya.');renderPayroll();}
+}
+
+/* ---------- Rules ---------- */
+function pyRules(S){
+  const F=[['shiftStart','Shift start','time'],['shiftEnd','Shift end','time'],['breakStart','Break start','time'],['breakEnd','Break end','time'],['breakGrace','Break grace (min)'],['grace','Late grace (min)'],['earlyGrace','Early grace (min)'],['otGrace','OT grace (min)'],['otRate','OT rate ×'],['fineRate','Fine rate ×'],['fineCap','Fine cap ₹/mahina (0 = no limit)'],['lateFree','Free late days/mahina'],['minHalf','Is se kam ghante = Absent'],['halfUpTo','Itne ghante tak = Half day'],['friIn','Off-day: itne baje tak aao (full)','time'],['friOut','Off-day: itne baje tak ruko','time'],['leaveYear','Paid leave / saal'],['goLive','Payroll start date','date']];
+  return `<div class="rp-card"><h3>Common rules</h3><div style="padding:12px 14px">
+   <div class="field-row"><div class="field"><label>Weekly off</label><select id="pr_weekOff">${['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].map((d,i)=>`<option value="${i}" ${S.weekOff===i?'selected':''}>${d}</option>`).join('')}</select></div><div class="field"><label>Missing OUT (pichhle din)</label><select id="pr_missOut"><option value="flag" ${S.missOut==='flag'?'selected':''}>⚠️ Incomplete mark karo</option><option value="shift" ${S.missOut==='shift'?'selected':''}>Shift end maan lo</option></select></div></div>
+   ${F.map(([k,l,tp])=>`<div class="field"><label>${l}</label><input id="pr_${k}" type="${tp||'number'}" ${tp?'':'step="any"'} value="${esc(S[k])}"></div>`).join('')}
+   ${[['breakOn','Break hota hai'],['fineOn','Late/early fine on'],['otOn','OT on'],['woRule','Weekly-off cut rule']].map(([k,l])=>`<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="pr_${k}" ${S[k]?'checked':''}> ${l}</label>`).join('')}
+   <button class="btn btn-primary btn-sm" style="margin-top:8px" onclick="pySaveRules()">💾 Rules save</button>${S._at?`<div class="row-sub">Last save: ${new Date(S._at).toLocaleString('en-IN')} ${esc(S._by||'')}</div>`:''}</div></div>
+  <div class="rp-card"><h3>Rules kaise kaam karte hain</h3><div style="padding:12px 14px;font-size:13px;line-height:1.6">
+   • <b>Late:</b> grace ke baad aaye to poora late time count hota hai (late − grace nahi).<br>• <b>Jaldi gaye:</b> early grace se zyada jaldi gaye to poora time.<br>• <b>OT:</b> shift end ke baad OT grace se zyada ruke to poora extra time.<br>• <b>Ghante:</b> break hata kar kaam ke ghante. Absent se kam = Absent, half-day tak = Half, uske upar = Present.<br>• <b>Weekly off cut:</b> Absent + unpaid leave 2-3 din = 1 off katega, 4-5 = 2, 6+ = saare off.<br>• <b>Off-day kaam:</b> full time pe aaye to 2 din ki pay, kam ghante to fraction.<br>• <b>Fine / OT ₹</b> = minute × (1 din ÷ shift minute) × rate. Net ₹10 me round hota hai.</div></div>`;
+}
+async function pySaveRules(){
+  const o={};['shiftStart','shiftEnd','breakStart','breakEnd','friIn','friOut','goLive','missOut'].forEach(k=>{o[k]=gv('pr_'+k);});
+  ['breakGrace','grace','earlyGrace','otGrace','otRate','fineRate','fineCap','lateFree','minHalf','halfUpTo','leaveYear','weekOff'].forEach(k=>{o[k]=Number(gv('pr_'+k));});
+  ['breakOn','fineOn','otOn','woRule'].forEach(k=>{o[k]=document.getElementById('pr_'+k).checked;});
+  if(pmins(o.shiftStart)===null||pmins(o.shiftEnd)===null){showToast('Shift time check karo.',true);return;}
+  o._niyamAt=new Date().toISOString();
+  if(await paySaveSet(o)){showToast('Rules save ho gaye.');renderPayroll();}
+}
+
+const _ra5=renderAll; renderAll=function(){ _ra5(); renderPnl(); renderStock(); try{renderPayroll();}catch(e){console.error('payroll',e);} };
 
 /* ===================== DELETED LOG (owner only) ===================== */
 let DELLOG=[], DELLOG_READY=false, delFilter='all', delFrom='', delTo='';
@@ -5011,7 +5512,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-16-a';
+const BUILD='2026-12-19-a';
 async function appRefresh(){
   const b=document.getElementById('refBtn'); if(b&&b.dataset.busy) return;
   if(b){b.dataset.busy=1;b.style.opacity='.5';b.style.animation='spin .8s linear infinite';}
