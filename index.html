@@ -453,6 +453,7 @@ main{padding-top:22px;}
 .chip-btn.on{background:var(--btn-bg);color:var(--btn-fg);border-color:transparent;}
 /* inputs */
 .search-input,select.filter-select,input.date-filter{border-radius:12px;padding:11px 14px;box-shadow:var(--shadow-sm);}
+.rp-nav select{padding:11px 14px;border:1px solid var(--border);border-radius:12px;font-size:16px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow-sm);}
 .field input,.field select,.field textarea{border-radius:12px;padding:12px 13px;background:var(--surface-alt);}
 .field input:focus,.field select:focus,.field textarea:focus,.search-input:focus{border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 22%,transparent);}
 .field label{font-size:11px;font-weight:700;letter-spacing:.06em;}
@@ -806,7 +807,7 @@ function pad2(n){return String(n).padStart(2,'0');}
 function todayISO(){const d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());}
 function fmtDate(d){if(!d)return '—';const dt=new Date(d+'T00:00:00');if(isNaN(dt))return d;return dt.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});}
 function fmtDateShort(d){if(!d)return '—';const dt=new Date(d+'T00:00:00');if(isNaN(dt))return d;return dt.toLocaleDateString('en-IN',{day:'2-digit',month:'short'});}
-function fmtMoney(n){n=Number(n)||0;return '₹'+n.toLocaleString('en-IN');}
+function fmtMoney(n){n=Number(n)||0;return (n<0?'-':'')+'₹'+Math.abs(n).toLocaleString('en-IN');}
 function uniqueVals(list,key){return [...new Set(list.map(x=>x[key]).filter(Boolean))].sort();}
 
 /* Re-render while keeping the cursor in whichever search box the person is typing in. */
@@ -4834,11 +4835,12 @@ function renderPayroll(){
   if(!isManager()){el.innerHTML='';return;}
   if(!READY){el.innerHTML=loadingBlock();return;}
   const S=paySet();
-  const nav=`<div class="rp-nav" style="margin-bottom:12px;flex-wrap:wrap;gap:6px">${PY_TABS.map(([k,l])=>`<button class="chip-btn ${pyTab===k?'on':''}" style="${pyTab===k?'background:var(--navy,#1c2b4a);color:#fff':''}" onclick="pyTab='${k}';renderPayroll()">${l}</button>`).join('')}</div>`;
+  const nav=`<div class="rp-nav pynav" id="pynav" style="margin-bottom:12px;flex-wrap:nowrap;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none">${PY_TABS.map(([k,l])=>`<button class="chip-btn ${pyTab===k?'on':''}" style="flex:none;white-space:nowrap;${pyTab===k?'background:var(--navy,#1c2b4a);color:#fff':''}" onclick="pyTab='${k}';renderPayroll()">${l}</button>`).join('')}</div>`;
   const noSal=payStaff().filter(e=>!(e.salary>0)).length;
   const warn=(!STAFF.length)?`<div class="row-card" style="margin-bottom:12px">👋 Pehle <b>Staff</b> tab me staff add karo (naam, salary, joining date). Phir Rules check karke Save karo.</div>`:(noSal?`<div class="row-card" style="margin-bottom:12px;border-color:var(--amber,#c9831a)">⚠️ ${noSal} staff ki salary khali hai (Staff tab).</div>`:'');
   const body={att:pyAtt,leave:pyLeave,sal:pySal,adv:pyAdv,bal:pyBal,staff:pyStaffTab,hire:pyHire,guide:pyGuide,rules:pyRules}[pyTab](S);
-  el.innerHTML=`<div class="rp-head"><div><div class="section-title">Payroll</div><div class="section-sub">Attendance, salary, advance — sirf Owner aur Admin ko dikhta hai</div></div></div>${nav}${warn}${body}`;
+  el.innerHTML=`<div class="rp-head"><div><div class="section-title">Payroll</div><div class="section-sub">Sirf Owner aur Admin ko dikhta hai</div></div></div>${nav}${['att','sal','staff'].includes(pyTab)?warn:''}${body}`;
+  try{const a=el.querySelector('#pynav .chip-btn.on');if(a&&a.scrollIntoView)a.scrollIntoView({inline:'center',block:'nearest'});}catch(e){}
 }
 
 /* ---------- Attendance ---------- */
@@ -4854,7 +4856,7 @@ function pyAtt(S){
   <div class="row-sub" style="margin:6px 0 10px"><b>${wdn}</b>${hol?` · 🌴 Shop closed: ${esc(hol.name||'Holiday')}`:''}${sd?` · 🕓 Short shift till ${esc(sd.end)}${sd.note?' ('+esc(sd.note)+')':''}`:''}</div>
   ${miss?`<div class="row-card" style="margin-bottom:10px;border-color:var(--amber,#c9831a)">⚠️ ${miss} staff ka punch incomplete hai — Edit karke OUT daalo.</div>`:''}
   <div class="rp-kpis"><div class="rp-k g"><div class="v">${cnt(['P','WOW','WOH'])}</div><div class="l">Present</div></div><div class="rp-k n"><div class="v">${cnt(['IN'])}</div><div class="l">Inside now</div></div><div class="rp-k a"><div class="v">${cnt(['HD','MISS'])}</div><div class="l">Half / Incomplete</div></div><div class="rp-k n"><div class="v">${cnt(['A','L','LU'])}</div><div class="l">Absent / Leave</div></div></div>
-  <div class="rp-nav" style="margin-bottom:10px"><input class="date-filter" style="flex:1;min-width:150px" type="search" placeholder="Search staff…" value="${esc(pyQ)}" oninput="pyQ=this.value;renderPayroll()"><button class="btn btn-ghost btn-sm" onclick="openShortShift()">🕓 Short shift</button><button class="btn btn-primary btn-sm" onclick="openKiosk()">🖥️ Kiosk</button></div>
+  <div class="rp-nav" style="margin-bottom:10px"><input class="date-filter" style="flex:1 1 100%;min-width:0" type="search" placeholder="Search staff…" value="${esc(pyQ)}" oninput="pyQ=this.value;renderPayroll()"><button class="btn btn-primary btn-sm" style="flex:1" onclick="openKiosk()">🖥️ Kiosk (face punch)</button><button class="btn btn-ghost btn-sm" style="flex:1" onclick="openShortShift()">🕓 Short shift</button></div>
   ${sorted.length?sorted.map(({e,rec,r})=>{
     const tags=[r.late?`Late ${r.late}m`:'',r.early?`Early ${r.early}m`:'',r.bl?`Break +${r.bl}m`:'',r.ot?`OT ${r.ot}m`:'',r.boNow?`🍽️ on break since ${r.boNow}`:'',rec&&rec.man?'✏️ edited':''].filter(Boolean);
     const brk=(r.brk||[]).map(b=>b[0]+'–'+b[1]).join(', ');
@@ -4886,7 +4888,7 @@ function openDayEdit(id,date){
    <div class="field-row"><div class="field"><label>IN</label><input id="de_in" type="time" value="${esc(rec.in||'')}"></div><div class="field"><label>OUT</label><input id="de_out" type="time" value="${esc(rec.out||'')}"></div></div>
    <div class="field-row"><div class="field"><label>Late minutes (khali = auto)</label><input id="de_late" type="number" min="0" inputmode="numeric" value="${rec.lateOv??''}"></div><div class="field"><label>OT minutes (khali = auto)</label><input id="de_ot" type="number" min="0" inputmode="numeric" value="${rec.otOv??''}"></div></div>
    <div class="field"><label>Note</label><input id="de_note" value="${esc(rec.note||'')}"></div>
-   ${rec.id?`<a href="#" onclick="event.preventDefault();pyClearDay('${id}','${date}')" style="color:var(--red);font-size:13px">Is din ka record hata do</a>`:''}`;
+   ${rec.id?`<button type="button" class="btn btn-ghost btn-sm" onclick="pyClearDay('${id}','${date}')" style="color:var(--red);margin-top:6px">🗑️ Is din ka record hata do</button>`:''}`;
   document.getElementById('modalSaveBtn').style.display='';document.getElementById('modalSaveBtn').onclick=()=>pySaveDay(id,date);openModal();
 }
 async function pySaveDay(id,date){
@@ -4916,7 +4918,7 @@ function pyLeave(S){
   const L=payStaff().filter(pyMatch);
   const hol=(S.holidays||[]).slice().sort((a,b)=>b.date.localeCompare(a.date)),sh=Object.entries(S.short||{}).sort((a,b)=>b[0].localeCompare(a[0]));
   return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn btn-primary btn-sm" onclick="openGiveLeave()">+ Give leave</button><button class="btn btn-ghost btn-sm" onclick="openHoliday()">+ Shop holiday</button></div>
-  <div class="rp-card"><h3>Leave this year</h3><div class="rp-body">${L.length?`<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="text-align:left"><th style="padding:8px 14px">Staff</th><th>Paid taken</th><th>Balance</th><th>Unpaid</th></tr>${L.map(e=>{const u=leaveUsed(e,S),q=(e.leaveYear===null||e.leaveYear===undefined)?S.leaveYear:e.leaveYear,b=q-u.p;return `<tr style="border-top:1px solid var(--border)"><td style="padding:8px 14px">${esc(e.name)}</td><td>${u.p}</td><td style="${b<0?'color:var(--red);font-weight:700':''}">${b}</td><td>${u.u}</td></tr>`;}).join('')}</table>`:'<div class="empty-mini">Staff nahi.</div>'}</div></div>
+  <div class="rp-card"><h3>Leave this year</h3><div class="rp-body">${L.length?`<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="text-align:left"><th style="padding:8px 14px">Staff</th><th style="padding:8px 8px">Paid</th><th style="padding:8px 8px">Balance</th><th style="padding:8px 14px 8px 8px">Unpaid</th></tr>${L.map(e=>{const u=leaveUsed(e,S),q=(e.leaveYear===null||e.leaveYear===undefined)?S.leaveYear:e.leaveYear,b=q-u.p;return `<tr style="border-top:1px solid var(--border)"><td style="padding:8px 14px">${esc(e.name)}</td><td style="padding:8px">${u.p}</td><td style="padding:8px;${b<0?'color:var(--red);font-weight:700':''}">${b}</td><td style="padding:8px 14px 8px 8px">${u.u}</td></tr>`;}).join('')}</table></div>`:'<div class="empty-mini">Staff nahi.</div>'}</div></div>
   <div class="rp-card"><h3>Shop holidays <span class="ct">${hol.length}</span></h3>${hol.length?hol.map(h=>`<div class="rp-item"><span style="flex:1">${fmtDate(h.date)} · ${esc(h.name||'Holiday')}</span><a href="#" style="color:var(--red);font-size:12px" onclick="event.preventDefault();pyDelHoliday('${h.date}')">remove</a></div>`).join(''):'<div class="empty-mini" style="padding:10px 14px">Koi nahi. Holiday sabko paid milti hai.</div>'}</div>
   <div class="rp-card"><h3>Short shift days <span class="ct">${sh.length}</span></h3>${sh.length?sh.map(([d,v])=>`<div class="rp-item"><span style="flex:1">${fmtDate(d)} · till ${esc(v.end)} ${esc(v.note||'')}</span><a href="#" style="color:var(--red);font-size:12px" onclick="event.preventDefault();pyDelShort('${d}')">remove</a></div>`).join(''):'<div class="empty-mini" style="padding:10px 14px">Koi nahi.</div>'}</div>`;
 }
@@ -5190,8 +5192,8 @@ function pyHire(S){
   const chips=[['active','Active ('+cnt(act)+')'],['all','All ('+CANDS.length+')'],...CAND_ST.map(([k,l])=>[k,l+' ('+cnt([k])+')'])];
   const row=c=>`<div class="row-card" style="margin-bottom:8px;cursor:pointer" onclick="openCandForm('${c.id}')"><div style="display:flex;gap:10px;align-items:center"><div style="width:46px;height:46px;border-radius:50%;background:#e8ecf5 center/cover;${c.photo?`background-image:url(${c.photo});`:''}display:flex;align-items:center;justify-content:center;font-weight:800;flex:none">${c.photo?'':esc((c.name||'?')[0].toUpperCase())}</div><div style="min-width:0;flex:1"><div class="row-title">${esc(c.name)} <span class="plate">${candSt(c.status)}</span> ${c.rating?`<span style="color:#c9831a">${'★'.repeat(c.rating)}</span>`:''}</div><div class="row-sub">${[c.role,c.exp,c.salary?'wants ₹'+c.salary:'',c.area].filter(Boolean).map(esc).join(' · ')||'—'}</div><div class="row-sub">${c.date?'Came '+fmtDate(c.date)+' · ':''}${esc(c.phone)}</div></div>${c.phone?`<a class="btn btn-ghost btn-sm" href="tel:${esc(c.phone)}" onclick="event.stopPropagation()">📞</a>`:''}</div></div>`;
   return `<div class="rp-kpis"><div class="rp-k n"><div class="v">${CANDS.length}</div><div class="l">Total</div></div><div class="rp-k n"><div class="v">${cnt(['new'])}</div><div class="l">New</div></div><div class="rp-k a"><div class="v">${cnt(['interview','trial'])}</div><div class="l">Interview / trial</div></div><div class="rp-k g"><div class="v">${cnt(['selected','joined'])}</div><div class="l">Selected / joined</div></div></div>
-  <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="openCandForm('')">+ New candidate</button><input class="date-filter" style="flex:1;min-width:150px" type="search" placeholder="Naam, phone, kaam, area…" value="${esc(pyQ)}" oninput="pyQ=this.value;renderPayroll()"></div>
-  <div class="presets" style="margin-bottom:10px">${chips.map(([k,l])=>`<button class="chip-btn ${hireF===k?'on':''}" style="${hireF===k?'background:var(--navy,#1c2b4a);color:#fff':''}" onclick="hireF='${k}';renderPayroll()">${l}</button>`).join('')}</div>
+  <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="openCandForm('')">+ New candidate</button><input class="date-filter" style="flex:1;min-width:150px" type="search" placeholder="Search…" value="${esc(pyQ)}" oninput="pyQ=this.value;renderPayroll()"></div>
+  <div class="presets" style="margin-bottom:10px;flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none">${chips.map(([k,l])=>`<button class="chip-btn ${hireF===k?'on':''}" style="flex:none!important;white-space:nowrap;${hireF===k?'background:var(--navy,#1c2b4a);color:#fff':''}" onclick="hireF='${k}';renderPayroll()">${l}</button>`).join('')}</div>
   ${L.map(row).join('')||'<div class="empty-mini">Koi candidate nahi.</div>'}`;
 }
 function imgCompress(file,max,q){return new Promise((ok,no)=>{const r=new FileReader();r.onerror=()=>no(new Error('file'));r.onload=()=>{const im=new Image();im.onerror=()=>no(new Error('image'));im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',q));};im.src=r.result;};r.readAsDataURL(file);});}
@@ -5214,7 +5216,7 @@ function openCandForm(id){
   <div class="field"><label>Photo</label><input id="cd_ph" type="file" accept="image/*" capture="user" onchange="candPick('photo',this)"><div id="cd_phv" class="row-sub">${CF.photo?'✅ Photo hai':''}</div></div>
   <div class="field"><label>Resume / ID photo</label><input id="cd_dc" type="file" accept="image/*" onchange="candPick('doc',this)"><div id="cd_dcv" class="row-sub">${CF.doc?`✅ Hai — <a href="#" onclick="event.preventDefault();window.open().document.write('<img src=&quot;'+CF.doc+'&quot; style=&quot;max-width:100%&quot;>')">dekho</a>`:''}</div></div>
   <div class="field"><label>Notes</label><textarea id="cd_nt" rows="2">${esc(c?c.notes:'')}</textarea></div>
-  ${c?`<div class="row-sub">Last edit: ${esc(c.by||'—')}</div><a href="#" onclick="event.preventDefault();candDel('${c.id}')" style="color:var(--red);font-size:13px">Delete candidate</a>`:''}
+  ${c?`<div class="row-sub">Last edit: ${esc(c.by||'—')}</div><button type="button" class="btn btn-ghost btn-sm" onclick="candDel('${c.id}')" style="color:var(--red);margin-top:6px">🗑️ Delete candidate</button>`:''}
   <input type="hidden" id="cd_id" value="${esc(id||'')}">`;
   document.getElementById('modalSaveBtn').style.display='';document.getElementById('modalSaveBtn').onclick=candSave;openModal();
 }
@@ -5779,7 +5781,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-20-b';
+const BUILD='2026-12-20-c';
 async function appRefresh(){
   const b=document.getElementById('refBtn'); if(b&&b.dataset.busy) return;
   if(b){b.dataset.busy=1;b.style.opacity='.5';b.style.animation='spin .8s linear infinite';}
