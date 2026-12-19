@@ -971,8 +971,8 @@ const TABLES={
     fromRow:r=>({id:r.id,itemId:r.item_id,date:r.move_date,kind:r.kind,qty:Number(r.qty)||0,rate:Number(r.rate)||0,customerId:r.party_id||'',notes:r.notes||'',createdAt:r.created_at,by:r.updated_by_name||'',buyer:r.purchased_by||'Shop'}),
     toRow:o=>({id:o.id,item_id:o.itemId,move_date:o.date,kind:o.kind,qty:Number(o.qty)||0,rate:Number(o.rate)||0,party_id:o.customerId||null,notes:o.notes||'',purchased_by:o.buyer||'Shop'})},
   staff:{table:'dieshop_staff',
-    fromRow:r=>({id:r.id,name:r.name,code:r.code||'',phone:r.phone||'',designation:r.designation||'',joinDate:r.join_date||'',salary:Number(r.salary)||0,inPayroll:r.in_payroll!==false,isActive:r.is_active!==false,shiftStart:r.shift_start||'',shiftEnd:r.shift_end||'',breakOn:r.break_on===null||r.break_on===undefined?null:r.break_on,breakStart:r.break_start||'',breakEnd:r.break_end||'',weekOff:r.week_off===null||r.week_off===undefined?null:Number(r.week_off),leaveYear:r.leave_year===null||r.leave_year===undefined?null:Number(r.leave_year),fineOn:r.fine_on!==false,otOn:r.ot_on!==false,woRule:r.wo_rule!==false,rules:r.rules||{},notes:r.notes||''}),
-    toRow:o=>({id:o.id,name:o.name,code:o.code||'',phone:o.phone||'',designation:o.designation||'',join_date:o.joinDate||null,salary:Number(o.salary)||0,in_payroll:o.inPayroll!==false,is_active:o.isActive!==false,shift_start:o.shiftStart||'',shift_end:o.shiftEnd||'',break_on:o.breakOn===undefined?null:o.breakOn,break_start:o.breakStart||'',break_end:o.breakEnd||'',week_off:o.weekOff===undefined?null:o.weekOff,leave_year:o.leaveYear===undefined?null:o.leaveYear,fine_on:o.fineOn!==false,ot_on:o.otOn!==false,wo_rule:o.woRule!==false,rules:o.rules||{},notes:o.notes||''})},
+    fromRow:r=>({id:r.id,name:r.name,code:r.code||'',phone:r.phone||'',designation:r.designation||'',joinDate:r.join_date||'',salary:Number(r.salary)||0,inPayroll:r.in_payroll!==false,isActive:r.is_active!==false,shiftStart:r.shift_start||'',shiftEnd:r.shift_end||'',breakOn:r.break_on===null||r.break_on===undefined?null:r.break_on,breakStart:r.break_start||'',breakEnd:r.break_end||'',weekOff:r.week_off===null||r.week_off===undefined?null:Number(r.week_off),leaveYear:r.leave_year===null||r.leave_year===undefined?null:Number(r.leave_year),fineOn:r.fine_on!==false,otOn:r.ot_on!==false,woRule:r.wo_rule!==false,rules:r.rules||{},notes:r.notes||'',face:Array.isArray(r.face)?r.face:[],pin:r.pin||''}),
+    toRow:o=>({id:o.id,name:o.name,code:o.code||'',phone:o.phone||'',designation:o.designation||'',join_date:o.joinDate||null,salary:Number(o.salary)||0,in_payroll:o.inPayroll!==false,is_active:o.isActive!==false,shift_start:o.shiftStart||'',shift_end:o.shiftEnd||'',break_on:o.breakOn===undefined?null:o.breakOn,break_start:o.breakStart||'',break_end:o.breakEnd||'',week_off:o.weekOff===undefined?null:o.weekOff,leave_year:o.leaveYear===undefined?null:o.leaveYear,fine_on:o.fineOn!==false,ot_on:o.otOn!==false,wo_rule:o.woRule!==false,rules:o.rules||{},notes:o.notes||'',face:o.face||[],pin:o.pin||''})},
   att:{table:'dieshop_att',
     fromRow:r=>({id:r.id,staffId:r.staff_id,date:r.att_date,pn:r.pn||[],in:r.in_t||'',out:r.out_t||'',brk:r.brk||[],st:r.st||'',lateOv:r.late_ov===null||r.late_ov===undefined?null:Number(r.late_ov),otOv:r.ot_ov===null||r.ot_ov===undefined?null:Number(r.ot_ov),note:r.note||'',man:!!r.man}),
     toRow:o=>({id:o.id,staff_id:o.staffId,att_date:o.date,pn:o.pn||[],in_t:o.in||'',out_t:o.out||'',brk:o.brk||[],st:o.st||'',late_ov:o.lateOv===undefined?null:o.lateOv,ot_ov:o.otOv===undefined?null:o.otOv,note:o.note||'',man:!!o.man})},
@@ -4329,7 +4329,7 @@ let MD=false;
 function openModal(wide,full){if(MOBILE_MQ.matches)full=true;document.querySelector('.modal').classList.toggle('wide',!!wide);document.getElementById('overlay').classList.toggle('fullw',!!full);document.getElementById('modalSaveBtn').style.display='';document.getElementById('overlay').classList.add('open');document.body.style.overflow='hidden';MD=false;const mb=document.getElementById('modalBody');if(mb)mb.scrollTop=0;}
 const modalIsForm=()=>document.getElementById('modalSaveBtn').style.display!=='none';
 function cancelModal(){if(MD&&modalIsForm()&&!confirm('Discard what you entered?'))return;closeModal();}
-function closeModal(){document.querySelector('.modal-foot').style.display='';MD=false;document.getElementById('overlay').classList.remove('open');document.getElementById('overlay').classList.remove('fullw');document.body.style.overflow='';}
+function closeModal(){try{if(typeof faStop==='function')faStop();}catch(e){}try{document.getElementById('modalSaveBtn').textContent='Save';}catch(e){}document.querySelector('.modal-foot').style.display='';MD=false;document.getElementById('overlay').classList.remove('open');document.getElementById('overlay').classList.remove('fullw');document.body.style.overflow='';}
 function handleSave(){} // overridden per-form
 document.getElementById('overlay').addEventListener('click',e=>{if(e.target.id==='overlay'&&!modalIsForm())closeModal();});
 document.getElementById('modalBody').addEventListener('input',()=>{MD=true;});
@@ -4683,7 +4683,7 @@ function printStock(){
     <div class="tot"><div class="g"><span>Total stock value</span><span>${fmtMoney(val)}</span></div></div>`);
 }
 /* ===================== PAYROLL (Phase 1) — core calculation ===================== */
-const PDEF={shiftStart:'11:00',shiftEnd:'20:00',breakOn:true,breakStart:'14:00',breakEnd:'15:00',breakGrace:5,grace:10,earlyGrace:30,otGrace:15,otRate:1,fineRate:1,fineCap:0,lateFree:0,minHalf:4,halfUpTo:5,weekOff:5,friIn:'15:30',friOut:'20:00',woRule:true,fineOn:true,otOn:true,missOut:'flag',leaveYear:12,goLive:'2026-12-01',holidays:[],short:{}};
+const PDEF={shiftStart:'11:00',shiftEnd:'20:00',breakOn:true,breakStart:'14:00',breakEnd:'15:00',breakGrace:5,grace:10,earlyGrace:30,otGrace:15,otRate:1,fineRate:1,fineCap:0,lateFree:0,minHalf:4,halfUpTo:5,weekOff:5,friIn:'15:30',friOut:'20:00',woRule:true,fineOn:true,otOn:true,missOut:'flag',leaveYear:12,goLive:'2026-12-01',holidays:[],short:{},kioskPin:''};
 const PRKEYS=['grace','earlyGrace','otGrace','lateFree','otRate','fineRate','fineCap','halfUpTo','minHalf','friIn','friOut'];
 const PNUM=['grace','earlyGrace','otGrace','lateFree','otRate','fineRate','fineCap','halfUpTo','minHalf','breakGrace','weekOff','leaveYear'];
 function paySet(){let o={};try{if(SETTINGS.pay_settings)o=JSON.parse(SETTINGS.pay_settings)||{};}catch(e){}const S=Object.assign({},PDEF,o);PNUM.forEach(k=>{S[k]=Number(S[k]);if(!isFinite(S[k]))S[k]=PDEF[k];});S.holidays=Array.isArray(S.holidays)?S.holidays:[];S.short=S.short&&typeof S.short==='object'?S.short:{};return S;}
@@ -4850,7 +4850,7 @@ function pyAtt(S){
   <div class="row-sub" style="margin:6px 0 10px"><b>${wdn}</b>${hol?` · 🌴 Shop closed: ${esc(hol.name||'Holiday')}`:''}${sd?` · 🕓 Short shift till ${esc(sd.end)}${sd.note?' ('+esc(sd.note)+')':''}`:''}</div>
   ${miss?`<div class="row-card" style="margin-bottom:10px;border-color:var(--amber,#c9831a)">⚠️ ${miss} staff ka punch incomplete hai — Edit karke OUT daalo.</div>`:''}
   <div class="rp-kpis"><div class="rp-k g"><div class="v">${cnt(['P','WOW','WOH'])}</div><div class="l">Present</div></div><div class="rp-k n"><div class="v">${cnt(['IN'])}</div><div class="l">Inside now</div></div><div class="rp-k a"><div class="v">${cnt(['HD','MISS'])}</div><div class="l">Half / Incomplete</div></div><div class="rp-k n"><div class="v">${cnt(['A','L','LU'])}</div><div class="l">Absent / Leave</div></div></div>
-  <div class="rp-nav" style="margin-bottom:10px"><input class="date-filter" style="flex:1;min-width:150px" type="search" placeholder="Search staff…" value="${esc(pyQ)}" oninput="pyQ=this.value;renderPayroll()"><button class="btn btn-ghost btn-sm" onclick="openShortShift()">🕓 Short shift</button></div>
+  <div class="rp-nav" style="margin-bottom:10px"><input class="date-filter" style="flex:1;min-width:150px" type="search" placeholder="Search staff…" value="${esc(pyQ)}" oninput="pyQ=this.value;renderPayroll()"><button class="btn btn-ghost btn-sm" onclick="openShortShift()">🕓 Short shift</button><button class="btn btn-primary btn-sm" onclick="openKiosk()">🖥️ Kiosk</button></div>
   ${sorted.length?sorted.map(({e,rec,r})=>{
     const tags=[r.late?`Late ${r.late}m`:'',r.early?`Early ${r.early}m`:'',r.bl?`Break +${r.bl}m`:'',r.ot?`OT ${r.ot}m`:'',r.boNow?`🍽️ on break since ${r.boNow}`:'',rec&&rec.man?'✏️ edited':''].filter(Boolean);
     const brk=(r.brk||[]).map(b=>b[0]+'–'+b[1]).join(', ');
@@ -5114,6 +5114,7 @@ function openStaffForm(id){
   document.getElementById('modalBody').innerHTML=`
   <div class="field-row"><div class="field"><label>Naam *</label><input id="sf_n" value="${esc(e?e.name:'')}"></div><div class="field"><label>Staff ID</label><input id="sf_c" value="${esc(e?e.code:'')}"></div></div>
   <div class="field-row"><div class="field"><label>Basic salary ₹/mahina *</label><input id="sf_s" type="number" min="0" inputmode="decimal" value="${e&&e.salary?e.salary:''}"></div><div class="field"><label>Phone</label><input id="sf_p" type="tel" value="${esc(e?e.phone:'')}"></div></div>
+  <div class="field-row"><div class="field"><label>Punch PIN (4-6 digit, face na chale tab)</label><input id="sf_pin" type="tel" inputmode="numeric" maxlength="6" value="${esc(e?e.pin:'')}"></div><div class="field"><label>Face punch</label>${e?`<button type="button" class="btn btn-ghost btn-sm" onclick="openFaceReg('${e.id}')">📷 ${e.face&&e.face.length?'Face update ('+e.face.length+' photo)':'Face register'}</button>`:'<div class="row-sub">Pehle staff save karo</div>'}</div></div>
   <div class="field-row"><div class="field"><label>Kaam / designation</label><input id="sf_d" value="${esc(e?e.designation:'')}"></div><div class="field"><label>Joining date</label><input id="sf_j" type="date" value="${esc(e&&e.joinDate||todayISO())}"></div></div>
   <div class="field-row"><div class="field"><label>Shift start (khali = ${S.shiftStart})</label><input id="sf_ss" type="time" value="${esc(e?e.shiftStart:'')}"></div><div class="field"><label>Shift end (khali = ${S.shiftEnd})</label><input id="sf_se" type="time" value="${esc(e?e.shiftEnd:'')}"></div></div>
   <div class="field-row"><div class="field"><label>Break start</label><input id="sf_bs" type="time" value="${esc(e?e.breakStart:'')}"></div><div class="field"><label>Break end</label><input id="sf_be" type="time" value="${esc(e?e.breakEnd:'')}"></div></div>
@@ -5132,15 +5133,17 @@ async function saveStaff(){
   const ip=document.getElementById('sf_ip').checked,sal=Number(gv('sf_s'))||0;if(ip&&!(sal>0)){showToast('Salary daalo.',true);return;}
   if(!id&&STAFF.some(x=>x.isActive&&!x.dupOf&&x.name.trim().toLowerCase()===name.toLowerCase())){showToast('Is naam ka staff pehle se hai.',true);return;}
   const rules={};PRKEYS.forEach(k=>{const v=gv('sf_r_'+k);if(v!=='')rules[k]=Number(v);});
+  const pin=gv('sf_pin').trim();if(pin&&!/^\d{4,6}$/.test(pin)){showToast('PIN 4-6 digit ka hona chahiye.',true);return;}
+  if(pin&&STAFF.some(x=>x.id!==id&&x.isActive&&x.pin===pin)){showToast('Ye PIN kisi aur ka hai.',true);return;}
   const w=gv('sf_w'),ly=gv('sf_ly');
-  const o=Object.assign(id?STAFF.find(x=>x.id===id):{id:crypto.randomUUID(),breakOn:null,notes:''},{name,code:gv('sf_c').trim(),phone:gv('sf_p').trim(),designation:gv('sf_d').trim(),joinDate:gv('sf_j')||null,salary:sal,inPayroll:ip,isActive:document.getElementById('sf_ac').checked,shiftStart:gv('sf_ss'),shiftEnd:gv('sf_se'),breakStart:gv('sf_bs'),breakEnd:gv('sf_be'),weekOff:w===''?null:Number(w),leaveYear:ly===''?null:Number(ly),fineOn:document.getElementById('sf_fo').checked,otOn:document.getElementById('sf_oo').checked,woRule:document.getElementById('sf_wo').checked,rules});
+  const o=Object.assign(id?STAFF.find(x=>x.id===id):{id:crypto.randomUUID(),breakOn:null,notes:'',face:[],pin:''},{name,code:gv('sf_c').trim(),phone:gv('sf_p').trim(),designation:gv('sf_d').trim(),joinDate:gv('sf_j')||null,salary:sal,inPayroll:ip,isActive:document.getElementById('sf_ac').checked,shiftStart:gv('sf_ss'),shiftEnd:gv('sf_se'),breakStart:gv('sf_bs'),breakEnd:gv('sf_be'),weekOff:w===''?null:Number(w),leaveYear:ly===''?null:Number(ly),fineOn:document.getElementById('sf_fo').checked,otOn:document.getElementById('sf_oo').checked,woRule:document.getElementById('sf_wo').checked,rules,pin});
   if(!id)STAFF.push(o);
   if(await setList('dieshop:staff',STAFF)){closeModal();showToast('Staff save ho gaya.');renderPayroll();}
 }
 
 /* ---------- Rules ---------- */
 function pyRules(S){
-  const F=[['shiftStart','Shift start','time'],['shiftEnd','Shift end','time'],['breakStart','Break start','time'],['breakEnd','Break end','time'],['breakGrace','Break grace (min)'],['grace','Late grace (min)'],['earlyGrace','Early grace (min)'],['otGrace','OT grace (min)'],['otRate','OT rate ×'],['fineRate','Fine rate ×'],['fineCap','Fine cap ₹/mahina (0 = no limit)'],['lateFree','Free late days/mahina'],['minHalf','Is se kam ghante = Absent'],['halfUpTo','Itne ghante tak = Half day'],['friIn','Off-day: itne baje tak aao (full)','time'],['friOut','Off-day: itne baje tak ruko','time'],['leaveYear','Paid leave / saal'],['goLive','Payroll start date','date']];
+  const F=[['shiftStart','Shift start','time'],['shiftEnd','Shift end','time'],['breakStart','Break start','time'],['breakEnd','Break end','time'],['breakGrace','Break grace (min)'],['grace','Late grace (min)'],['earlyGrace','Early grace (min)'],['otGrace','OT grace (min)'],['otRate','OT rate ×'],['fineRate','Fine rate ×'],['fineCap','Fine cap ₹/mahina (0 = no limit)'],['lateFree','Free late days/mahina'],['minHalf','Is se kam ghante = Absent'],['halfUpTo','Itne ghante tak = Half day'],['friIn','Off-day: itne baje tak aao (full)','time'],['friOut','Off-day: itne baje tak ruko','time'],['leaveYear','Paid leave / saal'],['goLive','Payroll start date','date'],['kioskPin','Kiosk Exit PIN (khali = bina PIN exit)','text']];
   return `<div class="rp-card"><h3>Common rules</h3><div style="padding:12px 14px">
    <div class="field-row"><div class="field"><label>Weekly off</label><select id="pr_weekOff">${['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].map((d,i)=>`<option value="${i}" ${S.weekOff===i?'selected':''}>${d}</option>`).join('')}</select></div><div class="field"><label>Missing OUT (pichhle din)</label><select id="pr_missOut"><option value="flag" ${S.missOut==='flag'?'selected':''}>⚠️ Incomplete mark karo</option><option value="shift" ${S.missOut==='shift'?'selected':''}>Shift end maan lo</option></select></div></div>
    ${F.map(([k,l,tp])=>`<div class="field"><label>${l}</label><input id="pr_${k}" type="${tp||'number'}" ${tp?'':'step="any"'} value="${esc(S[k])}"></div>`).join('')}
@@ -5150,12 +5153,175 @@ function pyRules(S){
    • <b>Late:</b> grace ke baad aaye to poora late time count hota hai (late − grace nahi).<br>• <b>Jaldi gaye:</b> early grace se zyada jaldi gaye to poora time.<br>• <b>OT:</b> shift end ke baad OT grace se zyada ruke to poora extra time.<br>• <b>Ghante:</b> break hata kar kaam ke ghante. Absent se kam = Absent, half-day tak = Half, uske upar = Present.<br>• <b>Weekly off cut:</b> Absent + unpaid leave 2-3 din = 1 off katega, 4-5 = 2, 6+ = saare off.<br>• <b>Off-day kaam:</b> full time pe aaye to 2 din ki pay, kam ghante to fraction.<br>• <b>Fine / OT ₹</b> = minute × (1 din ÷ shift minute) × rate. Net ₹10 me round hota hai.</div></div>`;
 }
 async function pySaveRules(){
-  const o={};['shiftStart','shiftEnd','breakStart','breakEnd','friIn','friOut','goLive','missOut'].forEach(k=>{o[k]=gv('pr_'+k);});
+  const o={};['shiftStart','shiftEnd','breakStart','breakEnd','friIn','friOut','goLive','missOut','kioskPin'].forEach(k=>{o[k]=gv('pr_'+k);});
   ['breakGrace','grace','earlyGrace','otGrace','otRate','fineRate','fineCap','lateFree','minHalf','halfUpTo','leaveYear','weekOff'].forEach(k=>{o[k]=Number(gv('pr_'+k));});
   ['breakOn','fineOn','otOn','woRule'].forEach(k=>{o[k]=document.getElementById('pr_'+k).checked;});
   if(pmins(o.shiftStart)===null||pmins(o.shiftEnd)===null){showToast('Shift time check karo.',true);return;}
   o._niyamAt=new Date().toISOString();
   if(await paySaveSet(o)){showToast('Rules save ho gaye.');renderPayroll();}
+}
+
+/* ---------- Face punch (kiosk + register) ---------- */
+let FA_READY=null,FA_STREAM=null,KIOSK_ON=false,KIOSK_TMR=null,KIOSK_WL=null;
+function faLoad(){
+  if(FA_READY)return FA_READY;
+  FA_READY=(async()=>{
+    if(!window.faceapi){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='face-api.js';s.onload=ok;s.onerror=()=>no(new Error('face-api.js load nahi hui'));document.head.appendChild(s);});}
+    await faceapi.nets.tinyFaceDetector.loadFromUri('models');
+    await faceapi.nets.faceLandmark68TinyNet.loadFromUri('models');
+    await faceapi.nets.faceRecognitionNet.loadFromUri('models');
+  })();
+  FA_READY.catch(()=>{FA_READY=null;});
+  return FA_READY;
+}
+async function faCam(video){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Is browser me camera nahi chalega (https chahiye).');
+  FA_STREAM=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
+  video.srcObject=FA_STREAM;video.muted=true;video.setAttribute('playsinline','');
+  await video.play();
+}
+function faStop(){if(FA_STREAM){FA_STREAM.getTracks().forEach(t=>t.stop());FA_STREAM=null;}}
+async function faDetect(video){
+  return faceapi.detectSingleFace(video,new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:0.5})).withFaceLandmarks(true).withFaceDescriptor();
+}
+function faMatch(desc,skipId){
+  let best=null,b1=9,b2=9;
+  for(const e of STAFF){
+    if(!e.isActive||e.dupOf||e.id===skipId||!Array.isArray(e.face)||!e.face.length)continue;
+    let d=9;for(const f of e.face){const x=faceapi.euclideanDistance(desc,f);if(x<d)d=x;}
+    if(d<b1){b2=b1;b1=d;best=e;}else if(d<b2)b2=d;
+  }
+  return {e:best,d:b1,gap:b2-b1};
+}
+const FA_OK=0.48,FA_GAP=0.04;
+function faBeep(ok){try{const A=window.AudioContext||window.webkitAudioContext,c=new A(),o=c.createOscillator(),g=c.createGain();o.frequency.value=ok?880:220;g.gain.value=.15;o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+(ok?.18:.4));setTimeout(()=>c.close(),700);}catch(e){}}
+
+/* one punch, no popups (used by kiosk). Returns {label,hm} or {dup:'HH:MM'} or null */
+async function kioskPunch(e){
+  const date=todayISO(),hm=nowHM(),rec=attRec(e.id,date),pn=((rec&&rec.pn)||[]).slice();
+  if(pn.length&&Math.abs(pmins(hm)-pmins(pn[pn.length-1]))<5)return {dup:pn[pn.length-1]};
+  pn.push(hm);const f=pnFix(pn,false,pShift(e,pRulesOf(e,paySet())).b);
+  const label=pn.length===1?'IN':f.out?'OUT (ghar)':f.bo?'BREAK':'BREAK se wapas';
+  const patch={pn,in:f.in,out:f.out,brk:f.brk};if(rec&&rec.man)patch.man=false;
+  return (await pyWriteAtt(e,date,patch))?{label,hm}:null;
+}
+
+/* ---- Kiosk screen ---- */
+function openKiosk(){
+  if(KIOSK_ON)return;
+  const withFace=STAFF.filter(e=>e.isActive&&!e.dupOf&&e.face&&e.face.length).length;
+  const d=document.createElement('div');d.id='kiosk';
+  d.style.cssText='position:fixed;inset:0;z-index:9999;background:#0b1020;color:#fff;display:flex;flex-direction:column;align-items:center;padding:12px;gap:10px;overflow:auto;font-family:inherit';
+  d.innerHTML=`<div style="width:100%;max-width:520px;display:flex;justify-content:space-between;align-items:center"><div><div id="k_clock" style="font-size:34px;font-weight:800;line-height:1"></div><div id="k_date" style="opacity:.7;font-size:13px"></div></div><button id="k_exit" style="background:#1e2745;color:#fff;border:1px solid #394468;border-radius:10px;padding:8px 12px;font-size:13px">Exit</button></div>
+  <div style="position:relative;width:100%;max-width:520px;aspect-ratio:4/3;background:#000;border-radius:16px;overflow:hidden"><video id="k_v" style="width:100%;height:100%;object-fit:cover;transform:scaleX(-1)"></video><div id="k_res" style="position:absolute;inset:auto 0 0 0;padding:14px;text-align:center;font-size:22px;font-weight:800;background:rgba(0,0,0,.55)">Camera chalu ho raha hai…</div></div>
+  <div style="width:100%;max-width:520px;display:flex;gap:8px"><button id="k_pin" style="flex:1;background:#d4a017;color:#111;border:0;border-radius:12px;padding:12px;font-weight:800;font-size:15px">🔢 PIN se punch</button></div>
+  <div id="k_list" style="width:100%;max-width:520px;display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:13px"></div>
+  <div id="k_panel" style="display:none;width:100%;max-width:520px"></div>`;
+  document.body.appendChild(d);document.body.style.overflow='hidden';KIOSK_ON=true;
+  const $=id=>d.querySelector('#'+id),res=$('k_res'),v=$('k_v');
+  const tick=()=>{const n=new Date();$('k_clock').textContent=n.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});$('k_date').textContent=n.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'short'});};
+  tick();
+  const list=()=>{const date=todayISO();$('k_list').innerHTML=STAFF.filter(e=>e.isActive&&e.inPayroll&&!e.dupOf).map(e=>{const r=attRec(e.id,date),p=(r&&r.pn)||[];return `<div style="background:#151c35;border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;gap:6px"><span>${esc(e.name)}</span><span style="opacity:.8">${p.length?p[p.length-1]:'—'}</span></div>`;}).join('');};
+  list();
+  const show=(txt,col,ms)=>{res.textContent=txt;res.style.color=col||'#fff';if(ms)setTimeout(()=>{if(KIOSK_ON&&res.textContent===txt){res.textContent='Camera ke saamne aao';res.style.color='#fff';}},ms);};
+  let busy=false,streak=0,streakId=null,hold=0;
+  const onResult=async(e,how)=>{
+    const r=await kioskPunch(e);
+    if(!r){faBeep(false);show('❌ Save nahi hua, dobara try karo','#ff8a8a',3000);return;}
+    if(r.dup){faBeep(false);show(e.name+' — punch pehle hi ho chuka ('+r.dup+')','#ffd37a',4000);return;}
+    faBeep(true);show('✅ '+e.name+' — '+r.label+' '+r.hm,'#6ee7a0',4500);list();
+  };
+  const loop=async()=>{
+    if(!KIOSK_ON)return;
+    LAST_ACT=Date.now();tick();
+    if(!busy&&!$('k_panel').innerHTML&&Date.now()>hold&&v.readyState>=2){
+      busy=true;
+      try{
+        const r=await faDetect(v);
+        if(!r){streak=0;streakId=null;}
+        else if(r.detection.box.width<v.videoWidth*0.2){streak=0;show('Thoda paas aao','#ffd37a');}
+        else{
+          const m=faMatch(r.descriptor);
+          if(m.e&&m.d<FA_OK&&m.gap>FA_GAP){
+            if(streakId===m.e.id)streak++;else{streakId=m.e.id;streak=1;}
+            if(streak>=3){streak=0;streakId=null;hold=Date.now()+4500;await onResult(m.e,'face');}
+            else show('Pehchan raha hai…','#9db4ff');
+          }else{streak=0;streakId=null;show('Chehra pehchana nahi — PIN se punch karo','#ffb3b3');}
+        }
+      }catch(err){console.error('kiosk',err);}
+      busy=false;
+    }
+    KIOSK_TMR=setTimeout(loop,350);
+  };
+  const stop=()=>{KIOSK_ON=false;clearTimeout(KIOSK_TMR);faStop();try{KIOSK_WL&&KIOSK_WL.release();}catch(e){}KIOSK_WL=null;d.remove();document.body.style.overflow='';renderPayroll();};
+  $('k_exit').onclick=()=>{
+    const S=paySet();if(!S.kioskPin){stop();return;}
+    const p=$('k_panel');p.style.display='block';p.innerHTML=`<div style="background:#151c35;border-radius:12px;padding:12px"><div style="margin-bottom:8px">Exit PIN daalo</div><input id="k_xp" type="password" inputmode="numeric" style="width:100%;padding:12px;border-radius:10px;border:1px solid #394468;background:#0b1020;color:#fff;font-size:18px"><div style="display:flex;gap:8px;margin-top:8px"><button id="k_xo" style="flex:1;padding:12px;border-radius:10px;border:0;background:#d4a017;font-weight:800">OK</button><button id="k_xc" style="flex:1;padding:12px;border-radius:10px;border:1px solid #394468;background:none;color:#fff">Cancel</button></div></div>`;
+    p.querySelector('#k_xo').onclick=()=>{if(p.querySelector('#k_xp').value===String(S.kioskPin))stop();else{p.querySelector('#k_xp').value='';show('Galat PIN','#ff8a8a',2500);}};
+    p.querySelector('#k_xc').onclick=()=>{p.innerHTML='';p.style.display='none';};
+  };
+  $('k_pin').onclick=()=>{
+    const p=$('k_panel');p.style.display='block';
+    p.innerHTML=`<div style="background:#151c35;border-radius:12px;padding:12px"><div style="margin-bottom:8px;font-weight:700">Apna naam chuno</div><div id="k_names" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${STAFF.filter(e=>e.isActive&&e.inPayroll&&!e.dupOf).map(e=>`<button data-id="${e.id}" style="padding:12px;border-radius:10px;border:1px solid #394468;background:#0b1020;color:#fff">${esc(e.name)}</button>`).join('')}</div><button id="k_pc" style="margin-top:8px;width:100%;padding:10px;border-radius:10px;border:1px solid #394468;background:none;color:#fff">Cancel</button></div>`;
+    p.querySelector('#k_pc').onclick=()=>{p.innerHTML='';p.style.display='none';};
+    p.querySelectorAll('#k_names button').forEach(b=>b.onclick=()=>{
+      const e=STAFF.find(x=>x.id===b.dataset.id);
+      if(!e.pin){p.innerHTML=`<div style="background:#151c35;border-radius:12px;padding:12px">${esc(e.name)} ka PIN set nahi hai. Manager se Staff tab me PIN set karwao.<button id="k_pc2" style="margin-top:8px;width:100%;padding:10px;border-radius:10px;border:1px solid #394468;background:none;color:#fff">Back</button></div>`;p.querySelector('#k_pc2').onclick=()=>{p.innerHTML='';p.style.display='none';};return;}
+      p.innerHTML=`<div style="background:#151c35;border-radius:12px;padding:12px"><div style="margin-bottom:8px">${esc(e.name)} — PIN daalo</div><input id="k_pp" type="password" inputmode="numeric" style="width:100%;padding:12px;border-radius:10px;border:1px solid #394468;background:#0b1020;color:#fff;font-size:18px"><div style="display:flex;gap:8px;margin-top:8px"><button id="k_po" style="flex:1;padding:12px;border-radius:10px;border:0;background:#d4a017;font-weight:800">Punch</button><button id="k_pc3" style="flex:1;padding:12px;border-radius:10px;border:1px solid #394468;background:none;color:#fff">Cancel</button></div></div>`;
+      p.querySelector('#k_pc3').onclick=()=>{p.innerHTML='';p.style.display='none';};
+      p.querySelector('#k_po').onclick=async()=>{
+        if(p.querySelector('#k_pp').value!==String(e.pin)){p.querySelector('#k_pp').value='';show('Galat PIN','#ff8a8a',2500);return;}
+        p.innerHTML='';p.style.display='none';await onResult(e,'pin');
+      };
+    });
+  };
+  (async()=>{
+    try{
+      if(!withFace)show('Abhi kisi staff ka face register nahi — PIN se punch karo','#ffd37a');
+      await faLoad();await faCam(v);
+      try{if(navigator.wakeLock)KIOSK_WL=await navigator.wakeLock.request('screen');}catch(e){}
+      show('Camera ke saamne aao');loop();
+    }catch(err){show('Camera / model error: '+(err&&err.message||err)+' — PIN se punch karo','#ff8a8a');}
+  })();
+}
+
+/* ---- Face register (Staff form) ---- */
+let FR_SAMPLES=[],FR_ID='',FR_BUSY=false;
+async function openFaceReg(id){
+  const e=STAFF.find(x=>x.id===id);if(!e){showToast('Pehle staff save karo.',true);return;}
+  FR_SAMPLES=[];FR_ID=id;
+  document.getElementById('modalTitle').textContent='Face register · '+e.name;
+  document.getElementById('modalBody').innerHTML=`<div class="row-sub">Staff camera ke saamne seedha khada ho. 5 photo lo — thoda left/right, hanste hue, chashma ke saath/bina. Roshni theek ho.</div><div style="position:relative;margin:10px 0;border-radius:12px;overflow:hidden;background:#000;aspect-ratio:4/3"><video id="fr_v" style="width:100%;height:100%;object-fit:cover;transform:scaleX(-1)"></video></div><div id="fr_msg" class="row-sub" style="font-weight:700">Camera chalu ho raha hai…</div><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" id="fr_cap" disabled>📸 Capture (0/5)</button>${(e.face&&e.face.length)?`<button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="faRemove('${id}')">Purana face hatao</button>`:''}</div>`;
+  const ms=document.getElementById('modalSaveBtn');ms.style.display='';ms.textContent='Save face';ms.onclick=faSave;openModal();
+  const v=document.getElementById('fr_v'),msg=document.getElementById('fr_msg'),cap=document.getElementById('fr_cap');
+  try{
+    await faLoad();await faCam(v);msg.textContent='Taiyar. Capture dabao.';cap.disabled=false;
+    cap.onclick=async()=>{
+      if(FR_BUSY)return;FR_BUSY=true;cap.disabled=true;
+      try{
+        const r=await faDetect(v);
+        if(!r){msg.textContent='Chehra nahi dikha — paas aao / roshni karo.';}
+        else if(r.detection.box.width<v.videoWidth*0.25){msg.textContent='Thoda aur paas aao.';}
+        else{
+          const m=faMatch(r.descriptor,id);
+          if(m.e&&m.d<0.5){msg.textContent='⚠️ Ye chehra '+m.e.name+' se match karta hai. Sahi staff hai?';}
+          else{FR_SAMPLES.push(Array.from(r.descriptor).map(x=>Math.round(x*10000)/10000));msg.textContent='✅ '+FR_SAMPLES.length+' photo ho gayi'+(FR_SAMPLES.length<5?' — thoda angle badal ke dobara.':' — ab Save face dabao.');cap.textContent='📸 Capture ('+FR_SAMPLES.length+'/5)';}
+        }
+      }catch(err){msg.textContent='Error: '+(err&&err.message||err);}
+      FR_BUSY=false;cap.disabled=false;
+    };
+  }catch(err){msg.textContent='Camera/model error: '+(err&&err.message||err);}
+}
+async function faSave(){
+  if(FR_SAMPLES.length<3){showToast('Kam se kam 3 photo lo.',true);return;}
+  const e=STAFF.find(x=>x.id===FR_ID);if(!e)return;
+  e.face=FR_SAMPLES.slice();faStop();
+  if(await setList('dieshop:staff',STAFF)){document.getElementById('modalSaveBtn').textContent='Save';closeModal();showToast('Face save ho gaya.');renderPayroll();}
+}
+async function faRemove(id){
+  if(!confirm('Is staff ka face data hata dein?'))return;
+  const e=STAFF.find(x=>x.id===id);if(!e)return;e.face=[];faStop();
+  if(await setList('dieshop:staff',STAFF)){closeModal();showToast('Face hata diya.');renderPayroll();}
 }
 
 const _ra5=renderAll; renderAll=function(){ _ra5(); renderPnl(); renderStock(); try{renderPayroll();}catch(e){console.error('payroll',e);} };
@@ -5512,7 +5678,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-19-a';
+const BUILD='2026-12-20-a';
 async function appRefresh(){
   const b=document.getElementById('refBtn'); if(b&&b.dataset.busy) return;
   if(b){b.dataset.busy=1;b.style.opacity='.5';b.style.animation='spin .8s linear infinite';}
