@@ -758,7 +758,7 @@ const ICON = {
 };
 
 /* ===================== STATE ===================== */
-let HIST=[], ACCOUNTS=[], AENT=[], CREDITS=[], STOCKI=[], STOCKM=[], STAFF=[], ATT=[], PAYM=[], ADVS=[], BALS=[];
+let HIST=[], ACCOUNTS=[], AENT=[], CREDITS=[], STOCKI=[], STOCKM=[], STAFF=[], ATT=[], PAYM=[], ADVS=[], BALS=[], CANDS=[];
 let DIES=[], CUSTOMERS=[], ORDERS=[], MAINT=[], CUTTING=[], DESIGNS=[], PAYMENTS=[];
 let activeTab='dashboard';
 try{ const t=localStorage.getItem('dietrack:tab'); if(t) activeTab=t; }catch(e){}
@@ -945,8 +945,8 @@ window.addEventListener('beforeunload',e=>{if(SYNC.pending>0){e.preventDefault()
     if(r&&r.error&&OQ.ok&&isNetErr(r.error)&&blob instanceof Blob){ try{ await OQ.put('blobs',{path,bucket:b,blob,opts}); BLOBN++; SYNC.queued=OPQ.size+BLOBN; syncUI(); return {data:{path},error:null}; }catch(e){} }
     return r; };}return s;};
 })();
-const COLS=['dies','customers','orders','maintenance','cutting','designs','payments','vtx','creditnotes','stockitems','stockmoves','staff','att','paymonths','payadv','paybal'];
-const MGR_COLS=['staff','att','paymonths','payadv','paybal'];
+const COLS=['dies','customers','orders','maintenance','cutting','designs','payments','vtx','creditnotes','stockitems','stockmoves','staff','att','paymonths','payadv','paybal','cands'];
+const MGR_COLS=['staff','att','paymonths','payadv','paybal','cands'];
 const FIN_COLS=['creditnotes','stockitems','stockmoves'];
 let VTX=[];
 const FORM_COL={Die:'dies',Customer:'customers',Job:'jobs',Invoice:'invoices',Expense:'expenses',Capital:'capital',Drawing:'drawings',Order:'orders',Maint:'maintenance',Cutting:'cutting',Design:'designs',Payment:'payments'};
@@ -976,6 +976,9 @@ const TABLES={
   att:{table:'dieshop_att',
     fromRow:r=>({id:r.id,staffId:r.staff_id,date:r.att_date,pn:r.pn||[],in:r.in_t||'',out:r.out_t||'',brk:r.brk||[],st:r.st||'',lateOv:r.late_ov===null||r.late_ov===undefined?null:Number(r.late_ov),otOv:r.ot_ov===null||r.ot_ov===undefined?null:Number(r.ot_ov),note:r.note||'',man:!!r.man}),
     toRow:o=>({id:o.id,staff_id:o.staffId,att_date:o.date,pn:o.pn||[],in_t:o.in||'',out_t:o.out||'',brk:o.brk||[],st:o.st||'',late_ov:o.lateOv===undefined?null:o.lateOv,ot_ov:o.otOv===undefined?null:o.otOv,note:o.note||'',man:!!o.man})},
+  cands:{table:'dieshop_cand',
+    fromRow:r=>({id:r.id,name:r.name,phone:r.phone||'',phone2:r.phone2||'',date:r.came_on||'',status:r.status||'new',role:r.role||'',exp:r.exp||'',prev:r.prev||'',salary:r.salary||'',join:r.join_from||'',age:r.age||'',gender:r.gender||'',area:r.area||'',ref:r.ref||'',interview:r.interview||'',rating:Number(r.rating)||0,photo:r.photo||'',doc:r.doc||'',notes:r.notes||'',empId:r.emp_id||null,by:r.updated_by_name||'',at:r.updated_at||''}),
+    toRow:o=>({id:o.id,name:o.name,phone:o.phone||'',phone2:o.phone2||'',came_on:o.date||null,status:o.status||'new',role:o.role||'',exp:o.exp||'',prev:o.prev||'',salary:o.salary||'',join_from:o.join||'',age:o.age||'',gender:o.gender||'',area:o.area||'',ref:o.ref||'',interview:o.interview||null,rating:Number(o.rating)||0,photo:o.photo||'',doc:o.doc||'',notes:o.notes||'',emp_id:o.empId||null})},
   paymonths:{table:'dieshop_pay_months',
     fromRow:r=>({id:r.id,ym:r.ym,rows:r.rows||{},status:r.status||'draft',finalBy:r.final_by||'',finalAt:r.final_at||null}),
     toRow:o=>({id:o.id,ym:o.ym,rows:o.rows||{},status:o.status||'draft',final_by:o.finalBy||'',final_at:o.finalAt||null})},
@@ -991,13 +994,13 @@ const TABLES={
 };
 
 function colName(key){return key.replace('dieshop:','');}
-function getArr(col){return {dies:DIES,customers:CUSTOMERS,orders:ORDERS,maintenance:MAINT,cutting:CUTTING,designs:DESIGNS,payments:PAYMENTS,vtx:VTX,creditnotes:CREDITS,stockitems:STOCKI,stockmoves:STOCKM,staff:STAFF,att:ATT,paymonths:PAYM,payadv:ADVS,paybal:BALS}[col];}
+function getArr(col){return {dies:DIES,customers:CUSTOMERS,orders:ORDERS,maintenance:MAINT,cutting:CUTTING,designs:DESIGNS,payments:PAYMENTS,vtx:VTX,creditnotes:CREDITS,stockitems:STOCKI,stockmoves:STOCKM,staff:STAFF,att:ATT,paymonths:PAYM,payadv:ADVS,paybal:BALS,cands:CANDS}[col];}
 function assign(col,arr){
   if(col==='dies') DIES=arr; else if(col==='customers') CUSTOMERS=arr; else if(col==='orders') ORDERS=arr;
   else if(col==='maintenance') MAINT=arr; else if(col==='cutting') CUTTING=arr;
   else if(col==='designs') DESIGNS=arr; else if(col==='payments') PAYMENTS=arr; else if(col==='vtx') VTX=arr;
   else if(col==='creditnotes') CREDITS=arr; else if(col==='stockitems') STOCKI=arr; else if(col==='stockmoves') STOCKM=arr;
-  else if(col==='staff') STAFF=arr; else if(col==='att') ATT=arr; else if(col==='paymonths') PAYM=arr; else if(col==='payadv') ADVS=arr; else if(col==='paybal') BALS=arr;
+  else if(col==='staff') STAFF=arr; else if(col==='att') ATT=arr; else if(col==='paymonths') PAYM=arr; else if(col==='payadv') ADVS=arr; else if(col==='paybal') BALS=arr; else if(col==='cands') CANDS=arr;
 }
 function isOwner(){return !!ME&&ME.role==='owner';}
 function roleOf(){return ME?ME.role:'';}
@@ -1114,6 +1117,7 @@ async function startData(){
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_pay_months'},p=>applyTableChange('paymonths',p))
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_pay_adv'},p=>applyTableChange('payadv',p))
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_pay_bal'},p=>applyTableChange('paybal',p))
+    .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_cand'},p=>applyTableChange('cands',p))
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_jobs'},jobsChanged)
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_job_items'},jobsChanged)
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_job_images'},jobsChanged)
@@ -4809,7 +4813,7 @@ function monthCalc(e,ym,S0,payRow){
 let _attMapSrc=null,_attMap=new Map();
 function attRec(sid,date){if(_attMapSrc!==ATT){_attMapSrc=ATT;_attMap=new Map();ATT.forEach(a=>_attMap.set(a.staffId+'|'+a.date,a));}return _attMap.get(sid+'|'+date)||null;}
 let pyTab='att',pyDate=todayISO(),pyYm=todayISO().slice(0,7),pyQ='',pyAdvKind='adv',pyBalFilter='';
-const PY_TABS=[['att','Attendance'],['leave','Leave'],['sal','Salary'],['adv','Advance / Loan'],['bal','Balance'],['staff','Staff'],['rules','Rules']];
+const PY_TABS=[['att','Attendance'],['leave','Leave'],['sal','Salary'],['adv','Advance / Loan'],['bal','Balance'],['staff','Staff'],['hire','Hiring'],['guide','Guide'],['rules','Rules']];
 const gv=id=>{const e=document.getElementById(id);return e?e.value:'';};
 const ymLabel=ym=>{const [y,m]=ym.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});};
 const ymShift=(ym,d)=>{const [y,m]=ym.split('-').map(Number);const dt=new Date(y,m-1+d,1);return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0');};
@@ -4833,7 +4837,7 @@ function renderPayroll(){
   const nav=`<div class="rp-nav" style="margin-bottom:12px;flex-wrap:wrap;gap:6px">${PY_TABS.map(([k,l])=>`<button class="chip-btn ${pyTab===k?'on':''}" style="${pyTab===k?'background:var(--navy,#1c2b4a);color:#fff':''}" onclick="pyTab='${k}';renderPayroll()">${l}</button>`).join('')}</div>`;
   const noSal=payStaff().filter(e=>!(e.salary>0)).length;
   const warn=(!STAFF.length)?`<div class="row-card" style="margin-bottom:12px">👋 Pehle <b>Staff</b> tab me staff add karo (naam, salary, joining date). Phir Rules check karke Save karo.</div>`:(noSal?`<div class="row-card" style="margin-bottom:12px;border-color:var(--amber,#c9831a)">⚠️ ${noSal} staff ki salary khali hai (Staff tab).</div>`:'');
-  const body={att:pyAtt,leave:pyLeave,sal:pySal,adv:pyAdv,bal:pyBal,staff:pyStaffTab,rules:pyRules}[pyTab](S);
+  const body={att:pyAtt,leave:pyLeave,sal:pySal,adv:pyAdv,bal:pyBal,staff:pyStaffTab,hire:pyHire,guide:pyGuide,rules:pyRules}[pyTab](S);
   el.innerHTML=`<div class="rp-head"><div><div class="section-title">Payroll</div><div class="section-sub">Attendance, salary, advance — sirf Owner aur Admin ko dikhta hai</div></div></div>${nav}${warn}${body}`;
 }
 
@@ -4854,7 +4858,7 @@ function pyAtt(S){
   ${sorted.length?sorted.map(({e,rec,r})=>{
     const tags=[r.late?`Late ${r.late}m`:'',r.early?`Early ${r.early}m`:'',r.bl?`Break +${r.bl}m`:'',r.ot?`OT ${r.ot}m`:'',r.boNow?`🍽️ on break since ${r.boNow}`:'',rec&&rec.man?'✏️ edited':''].filter(Boolean);
     const brk=(r.brk||[]).map(b=>b[0]+'–'+b[1]).join(', ');
-    return `<div class="row-card" style="margin-bottom:8px"><div class="row-top"><div style="min-width:0"><div class="row-title">${esc(e.name)} ${e.code?`<span class="row-sub">#${esc(e.code)}</span>`:''}</div><div class="row-sub">${r.inT?'IN '+r.inT:'No punch'}${r.outT?' · OUT '+r.outT:''}${brk?' · Break '+brk:''}${r.worked?' · '+Math.floor(r.worked/60)+'h '+(r.worked%60)+'m':''}</div>${tags.length?`<div class="row-sub">${tags.map(esc).join(' · ')}</div>`:''}</div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">${pillSt(r.st)}${isT?`<button class="btn btn-primary btn-sm" onclick="pyPunch('${e.id}')">Punch</button>`:''}<button class="btn btn-ghost btn-sm" onclick="openDayEdit('${e.id}','${pyDate}')">Edit</button></div></div></div>`;}).join(''):'<div class="empty-mini">Koi staff nahi. Staff tab me add karo.</div>'}`;
+    return `<div class="row-card" style="margin-bottom:8px"><div class="row-top"><div style="min-width:0"><div class="row-title">${esc(e.name)} ${e.code?`<span class="row-sub">#${esc(e.code)}</span>`:''}</div><div class="row-sub">${r.inT?'IN '+r.inT:'No punch'}${r.outT?' · OUT '+r.outT:''}${brk?' · Break '+brk:''}${r.worked?' · '+Math.floor(r.worked/60)+'h '+(r.worked%60)+'m':''}</div>${tags.length?`<div class="row-sub">${tags.map(esc).join(' · ')}</div>`:''}</div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">${pillSt(r.st)}${isT?`<button class="btn btn-primary btn-sm" onclick="pyPunch('${e.id}')">Punch</button>`:''}${rec&&rec.pn&&rec.pn.length?`<button class="btn btn-ghost btn-sm" onclick="openPunchPhotos('${e.id}','${pyDate}')">📸</button>`:''}<button class="btn btn-ghost btn-sm" onclick="openDayEdit('${e.id}','${pyDate}')">Edit</button></div></div></div>`;}).join(''):'<div class="empty-mini">Koi staff nahi. Staff tab me add karo.</div>'}`;
 }
 function ymDay(d,n){const dt=new Date(d+'T00:00:00');dt.setDate(dt.getDate()+n);const x=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');return x>todayISO()?todayISO():x;}
 async function pyWriteAtt(e,date,patch){
@@ -5161,6 +5165,102 @@ async function pySaveRules(){
   if(await paySaveSet(o)){showToast('Rules save ho gaye.');renderPayroll();}
 }
 
+/* ---------- Hiring ---------- */
+const CAND_ST=[['new','🆕 New'],['interview','🗣️ Interview'],['trial','🧪 Trial'],['selected','✅ Selected'],['joined','🎉 Joined'],['hold','⏸️ Hold'],['rejected','❌ Rejected']];
+const CAND_ROLES=['Machine operator','Stone work / Hotfix','Heat press','Laser cutting','Spangle machine','CNC','Packing','Designer','Sales','Office / Accounts','Helper','Other'];
+let hireF='active',hireBusy=0;
+const candSt=s=>(CAND_ST.find(x=>x[0]===s)||['',s])[1];
+async function hireCatchUp(){
+  if(Date.now()-hireBusy<8000)return;hireBusy=Date.now();
+  let n=0;
+  for(const c of CANDS){
+    if(!['selected','joined'].includes(c.status)||c.empId)continue;
+    let e=STAFF.find(x=>x.candId===c.id)||STAFF.find(x=>x.isActive&&!x.dupOf&&x.name.trim().toLowerCase()===c.name.trim().toLowerCase());
+    if(!e){e={id:crypto.randomUUID(),name:c.name,code:'',phone:c.phone||'',designation:c.role||'',joinDate:c.join||todayISO(),salary:0,inPayroll:true,isActive:true,shiftStart:'',shiftEnd:'',breakOn:null,breakStart:'',breakEnd:'',weekOff:null,leaveYear:null,fineOn:true,otOn:true,woRule:true,rules:{},notes:'Hiring se aaya',face:[],pin:''};STAFF.push(e);n++;}
+    c.empId=e.id;
+  }
+  if(!n&&!CANDS.some(c=>['selected','joined'].includes(c.status)&&c.empId&&!STAFF.some(s=>s.id===c.empId)))return;
+  if(await setList('dieshop:staff',STAFF)&&await setList('dieshop:cands',CANDS)){if(n)showToast(n+' selected banda Staff list me add ho gaya.');renderPayroll();}
+}
+function pyHire(S){
+  setTimeout(hireCatchUp,50);
+  const q=(pyQ||'').toLowerCase(),act=['new','interview','trial','hold'];
+  let L=CANDS.filter(c=>hireF==='all'||(hireF==='active'?act.includes(c.status):c.status===hireF)).filter(c=>!q||[c.name,c.phone,c.role,c.area,c.ref,c.prev].join(' ').toLowerCase().includes(q)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.at||'').localeCompare(String(a.at||'')));
+  const cnt=k=>CANDS.filter(c=>k.includes(c.status)).length;
+  const chips=[['active','Active ('+cnt(act)+')'],['all','All ('+CANDS.length+')'],...CAND_ST.map(([k,l])=>[k,l+' ('+cnt([k])+')'])];
+  const row=c=>`<div class="row-card" style="margin-bottom:8px;cursor:pointer" onclick="openCandForm('${c.id}')"><div style="display:flex;gap:10px;align-items:center"><div style="width:46px;height:46px;border-radius:50%;background:#e8ecf5 center/cover;${c.photo?`background-image:url(${c.photo});`:''}display:flex;align-items:center;justify-content:center;font-weight:800;flex:none">${c.photo?'':esc((c.name||'?')[0].toUpperCase())}</div><div style="min-width:0;flex:1"><div class="row-title">${esc(c.name)} <span class="plate">${candSt(c.status)}</span> ${c.rating?`<span style="color:#c9831a">${'★'.repeat(c.rating)}</span>`:''}</div><div class="row-sub">${[c.role,c.exp,c.salary?'wants ₹'+c.salary:'',c.area].filter(Boolean).map(esc).join(' · ')||'—'}</div><div class="row-sub">${c.date?'Came '+fmtDate(c.date)+' · ':''}${esc(c.phone)}</div></div>${c.phone?`<a class="btn btn-ghost btn-sm" href="tel:${esc(c.phone)}" onclick="event.stopPropagation()">📞</a>`:''}</div></div>`;
+  return `<div class="rp-kpis"><div class="rp-k n"><div class="v">${CANDS.length}</div><div class="l">Total</div></div><div class="rp-k n"><div class="v">${cnt(['new'])}</div><div class="l">New</div></div><div class="rp-k a"><div class="v">${cnt(['interview','trial'])}</div><div class="l">Interview / trial</div></div><div class="rp-k g"><div class="v">${cnt(['selected','joined'])}</div><div class="l">Selected / joined</div></div></div>
+  <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="openCandForm('')">+ New candidate</button><input class="date-filter" style="flex:1;min-width:150px" type="search" placeholder="Naam, phone, kaam, area…" value="${esc(pyQ)}" oninput="pyQ=this.value;renderPayroll()"></div>
+  <div class="presets" style="margin-bottom:10px">${chips.map(([k,l])=>`<button class="chip-btn ${hireF===k?'on':''}" style="${hireF===k?'background:var(--navy,#1c2b4a);color:#fff':''}" onclick="hireF='${k}';renderPayroll()">${l}</button>`).join('')}</div>
+  ${L.map(row).join('')||'<div class="empty-mini">Koi candidate nahi.</div>'}`;
+}
+function imgCompress(file,max,q){return new Promise((ok,no)=>{const r=new FileReader();r.onerror=()=>no(new Error('file'));r.onload=()=>{const im=new Image();im.onerror=()=>no(new Error('image'));im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',q));};im.src=r.result;};r.readAsDataURL(file);});}
+let CF={photo:'',doc:''};
+function openCandForm(id){
+  const c=id?CANDS.find(x=>x.id===id):null;CF={photo:c?c.photo:'',doc:c?c.doc:''};
+  document.getElementById('modalTitle').textContent=c?'Candidate · '+c.name:'New candidate';
+  const f=(i,l,v,t)=>`<div class="field"><label>${l}</label><input id="cd_${i}" ${t?`type="${t}"`:''} value="${esc(v||'')}"></div>`;
+  document.getElementById('modalBody').innerHTML=`
+  ${c&&c.phone?`<div style="display:flex;gap:8px;margin-bottom:8px"><a class="btn btn-ghost btn-sm" href="tel:${esc(c.phone)}">📞 Call</a><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://wa.me/91${esc(String(c.phone).replace(/\D/g,'').slice(-10))}">💬 WhatsApp</a></div>`:''}
+  <div class="field"><label>Status</label><select id="cd_st">${CAND_ST.map(([k,l])=>`<option value="${k}" ${(c?c.status:'new')===k?'selected':''}>${l}</option>`).join('')}</select></div>
+  <div class="field-row">${f('n','Naam *',c&&c.name)}${f('p','Phone * (10 digit)',c&&c.phone,'tel')}</div>
+  <div class="field-row">${f('p2','Dusra phone',c&&c.phone2,'tel')}${f('d','Aaya kab',c?c.date:todayISO(),'date')}</div>
+  <div class="field"><label>Kaam ke liye</label><select id="cd_r"><option value="">—</option>${CAND_ROLES.map(r=>`<option ${c&&c.role===r?'selected':''}>${r}</option>`).join('')}${c&&c.role&&!CAND_ROLES.includes(c.role)?`<option selected>${esc(c.role)}</option>`:''}</select></div>
+  <div class="field-row">${f('e','Experience',c&&c.exp)}${f('pv','Pehle kahan kaam kiya',c&&c.prev)}</div>
+  <div class="field-row">${f('s','Expected salary ₹',c&&c.salary,'tel')}${f('j','Kab se join kar sakta',c&&c.join,'date')}</div>
+  <div class="field-row">${f('a','Age',c&&c.age,'tel')}<div class="field"><label>Gender</label><select id="cd_g"><option value="">—</option>${['Male','Female','Other'].map(g=>`<option ${c&&c.gender===g?'selected':''}>${g}</option>`).join('')}</select></div></div>
+  <div class="field-row">${f('ar','Area',c&&c.area)}${f('rf','Reference',c&&c.ref)}</div>
+  <div class="field-row">${f('iv','Interview date',c&&c.interview,'date')}<div class="field"><label>Rating</label><select id="cd_rt">${[0,1,2,3,4,5].map(n=>`<option value="${n}" ${(c?c.rating:0)===n?'selected':''}>${n?'★'.repeat(n):'—'}</option>`).join('')}</select></div></div>
+  <div class="field"><label>Photo</label><input id="cd_ph" type="file" accept="image/*" capture="user" onchange="candPick('photo',this)"><div id="cd_phv" class="row-sub">${CF.photo?'✅ Photo hai':''}</div></div>
+  <div class="field"><label>Resume / ID photo</label><input id="cd_dc" type="file" accept="image/*" onchange="candPick('doc',this)"><div id="cd_dcv" class="row-sub">${CF.doc?`✅ Hai — <a href="#" onclick="event.preventDefault();window.open().document.write('<img src=&quot;'+CF.doc+'&quot; style=&quot;max-width:100%&quot;>')">dekho</a>`:''}</div></div>
+  <div class="field"><label>Notes</label><textarea id="cd_nt" rows="2">${esc(c?c.notes:'')}</textarea></div>
+  ${c?`<div class="row-sub">Last edit: ${esc(c.by||'—')}</div><a href="#" onclick="event.preventDefault();candDel('${c.id}')" style="color:var(--red);font-size:13px">Delete candidate</a>`:''}
+  <input type="hidden" id="cd_id" value="${esc(id||'')}">`;
+  document.getElementById('modalSaveBtn').style.display='';document.getElementById('modalSaveBtn').onclick=candSave;openModal();
+}
+async function candPick(k,inp){const f=inp.files&&inp.files[0];if(!f)return;try{CF[k]=await imgCompress(f,k==='photo'?320:900,k==='photo'?0.7:0.6);document.getElementById(k==='photo'?'cd_phv':'cd_dcv').textContent='✅ Photo le li';}catch(e){showToast('Photo nahi padh payi.',true);}}
+async function candSave(){
+  const id=gv('cd_id'),name=gv('cd_n').trim(),ph=gv('cd_p').replace(/\D/g,'');
+  if(!name){showToast('Naam daalo.',true);return;}
+  if(ph.length<10){showToast('Phone 10 digit ka daalo.',true);return;}
+  if(!id&&CANDS.some(c=>c.phone.replace(/\D/g,'').slice(-10)===ph.slice(-10)&&!confirm('Ye phone pehle se hai ('+c.name+'). Phir bhi add karein?')))return;
+  const o=Object.assign(id?CANDS.find(x=>x.id===id):{id:crypto.randomUUID(),empId:null},{name,phone:ph,phone2:gv('cd_p2').trim(),date:gv('cd_d')||'',status:gv('cd_st'),role:gv('cd_r'),exp:gv('cd_e').trim(),prev:gv('cd_pv').trim(),salary:gv('cd_s').trim(),join:gv('cd_j')||'',age:gv('cd_a').trim(),gender:gv('cd_g'),area:gv('cd_ar').trim(),ref:gv('cd_rf').trim(),interview:gv('cd_iv')||'',rating:Number(gv('cd_rt'))||0,photo:CF.photo||'',doc:CF.doc||'',notes:document.getElementById('cd_nt').value.trim()});
+  if(!id)CANDS.push(o);
+  hireBusy=0;
+  if(await setList('dieshop:cands',CANDS)){closeModal();showToast('Candidate save ho gaya.');await hireCatchUp();renderPayroll();}
+}
+async function candDel(id){const c=CANDS.find(x=>x.id===id);if(!c||!confirm(c.name+' ko delete karein?'))return;CANDS=CANDS.filter(x=>x.id!==id);if(await setList('dieshop:cands',CANDS)){closeModal();renderPayroll();}}
+
+/* ---------- Punch photos ---------- */
+function faSnap(video){try{const k=220/Math.max(video.videoWidth,video.videoHeight),c=document.createElement('canvas');c.width=Math.round(video.videoWidth*k);c.height=Math.round(video.videoHeight*k);c.getContext('2d').drawImage(video,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.7);}catch(e){return '';}}
+async function savePunchPhoto(staffId,date,hm,photo){if(!photo)return;try{await sb.from('dieshop_att_photo').insert({staff_id:staffId,att_date:date,hm,photo});}catch(e){console.warn('punch photo',e);}}
+async function openPunchPhotos(id,date){
+  const e=STAFF.find(x=>x.id===id);document.getElementById('modalTitle').textContent='Punch photos · '+(e?e.name:'')+' · '+fmtDate(date);
+  document.getElementById('modalBody').innerHTML='<div class="row-sub">Load ho raha hai…</div>';document.getElementById('modalSaveBtn').style.display='none';openModal();
+  try{const {data,error}=await sb.from('dieshop_att_photo').select('hm,photo').eq('staff_id',id).eq('att_date',date).order('hm');if(error)throw error;
+    document.getElementById('modalBody').innerHTML=(data||[]).length?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${data.map(r=>`<div><img src="${esc(r.photo)}" style="width:100%;border-radius:10px"><div class="row-sub" style="text-align:center">${esc(r.hm)}</div></div>`).join('')}</div>`:'<div class="empty-mini">Is din ki koi punch photo nahi.</div>';
+  }catch(err){document.getElementById('modalBody').innerHTML='<div class="empty-mini">Photos load nahi hui.</div>';}
+}
+
+/* ---------- Ready checklist ---------- */
+function pyGuide(S){
+  const st=payStaff(),noSal=st.filter(e=>!(e.salary>0)),noFace=st.filter(e=>!(e.face&&e.face.length)),noPin=st.filter(e=>!e.pin);
+  const prev=(()=>{const d=new Date();d.setMonth(d.getMonth()-1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');})();
+  const items=[
+    [st.length>0,'Staff add kiye ('+st.length+')','staff'],
+    [st.length>0&&!noSal.length,'Sabki salary set hai'+(noSal.length?' — baaki: '+noSal.map(e=>e.name).join(', '):''),'staff'],
+    [!!S._niyamAt,'Rules check karke ek baar Save kiye','rules'],
+    [!!S.goLive,'Payroll start date: '+(S.goLive?fmtDate(S.goLive):'—'),'rules'],
+    [st.length>0&&!noFace.length,'Sabka face register'+(noFace.length?' — baaki: '+noFace.map(e=>e.name).join(', '):''),'staff'],
+    [st.length>0&&!noPin.length,'Sabka punch PIN set'+(noPin.length?' — baaki: '+noPin.map(e=>e.name).join(', '):''),'staff'],
+    [!!S.kioskPin,'Kiosk Exit PIN laga hai','rules'],
+    [(S.holidays||[]).length>0,'Holidays daale (optional)','leave'],
+    [monthStatus(prev)==='final'||monthStatus(prev)==='paid','Pichhla mahina ('+prev+') finalise hua','sal']];
+  const done=items.filter(x=>x[0]).length;
+  return `<div class="rp-card"><h3>Ready checklist · ${done}/${items.length}</h3><div style="padding:6px 14px 12px">${items.map(([ok,t,tab])=>`<div style="display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line,#e6e9f2)"><span style="font-size:18px">${ok?'✅':'⬜'}</span><span style="flex:1;font-size:14px">${esc(t)}</span>${ok?'':`<button class="btn btn-ghost btn-sm" onclick="pyTab='${tab}';renderPayroll()">Kholo</button>`}</div>`).join('')}</div></div>
+  <div class="rp-card"><h3>Roz ka kaam</h3><div style="padding:12px 14px;font-size:13px;line-height:1.7">1. Subah kiosk phone par <b>Attendance → 🖥️ Kiosk</b> kholo.<br>2. Staff camera ke saamne aakar punch karta hai (face na chale to PIN).<br>3. Shaam ko Attendance dekho — ⚠️ incomplete ho to Edit karke OUT daalo.<br>4. Mahine ke end me <b>Salary</b> → Finalise → Mark paid.<br>5. Naya banda aaye to <b>Hiring</b> me daalo — Selected karte hi Staff me aa jaata hai.</div></div>`;
+}
+
 /* ---------- Face punch (kiosk + register) ---------- */
 let FA_READY=null,FA_STREAM=null,KIOSK_ON=false,KIOSK_TMR=null,KIOSK_WL=null;
 function faLoad(){
@@ -5196,6 +5296,7 @@ function faMatch(desc,skipId){
 const FA_OK=0.48,FA_GAP=0.04;
 function faBeep(ok){try{const A=window.AudioContext||window.webkitAudioContext,c=new A(),o=c.createOscillator(),g=c.createGain();o.frequency.value=ok?880:220;g.gain.value=.15;o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+(ok?.18:.4));setTimeout(()=>c.close(),700);}catch(e){}}
 
+function faSay(name,label){try{if(!window.speechSynthesis)return;const t=label==='IN'?'entry lag gayi':label==='BREAK'?'break shuru':label==='BREAK se wapas'?'wapas aa gaye':'ghar jaane ka punch lag gaya';const u=new SpeechSynthesisUtterance(String(name).split(' ')[0]+', '+t);u.lang='hi-IN';speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}}
 /* one punch, no popups (used by kiosk). Returns {label,hm} or {dup:'HH:MM'} or null */
 async function kioskPunch(e){
   const date=todayISO(),hm=nowHM(),rec=attRec(e.id,date),pn=((rec&&rec.pn)||[]).slice();
@@ -5226,10 +5327,10 @@ function openKiosk(){
   const show=(txt,col,ms)=>{res.textContent=txt;res.style.color=col||'#fff';if(ms)setTimeout(()=>{if(KIOSK_ON&&res.textContent===txt){res.textContent='Camera ke saamne aao';res.style.color='#fff';}},ms);};
   let busy=false,streak=0,streakId=null,hold=0;
   const onResult=async(e,how)=>{
-    const r=await kioskPunch(e);
+    const snap=faSnap(v),r=await kioskPunch(e);
     if(!r){faBeep(false);show('❌ Save nahi hua, dobara try karo','#ff8a8a',3000);return;}
     if(r.dup){faBeep(false);show(e.name+' — punch pehle hi ho chuka ('+r.dup+')','#ffd37a',4000);return;}
-    faBeep(true);show('✅ '+e.name+' — '+r.label+' '+r.hm,'#6ee7a0',4500);list();
+    faBeep(true);show('✅ '+e.name+' — '+r.label+' '+r.hm,'#6ee7a0',4500);list();savePunchPhoto(e.id,todayISO(),r.hm,snap);faSay(e.name,r.label);
   };
   const loop=async()=>{
     if(!KIOSK_ON)return;
@@ -5678,7 +5779,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-20-a';
+const BUILD='2026-12-20-b';
 async function appRefresh(){
   const b=document.getElementById('refBtn'); if(b&&b.dataset.busy) return;
   if(b){b.dataset.busy=1;b.style.opacity='.5';b.style.animation='spin .8s linear infinite';}
