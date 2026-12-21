@@ -604,6 +604,7 @@ main{padding-top:22px;}
   @media(min-width:700px){.overlay.fullw .modal-foot .btn{min-width:120px;}}
 
   .itm{display:flex;gap:10px;align-items:center;} .invdoc .thumb.ph{width:48px;height:48px;flex:none;}
+  .stt{width:100%;border-collapse:collapse;font-size:14px;} .stt th,.stt td{text-align:left;padding:7px 4px;border-bottom:1px solid var(--border);} .stt th{font-size:12px;color:var(--ink-soft);} .stt .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
   .lphoto{display:flex;gap:10px;align-items:center;margin-bottom:8px;}
   .lpth{width:64px;height:64px;flex:none;border-radius:10px;overflow:hidden;background:var(--surface-alt);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:10.5px;color:var(--ink-faint);text-align:center;}
   .lpth img{width:100%;height:100%;object-fit:cover;}
@@ -1141,6 +1142,7 @@ async function startData(){
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_capital'},jobsChanged)
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_drawings'},jobsChanged)
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_profit_closings'},jobsChanged)
+    .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_settlements'},jobsChanged)
     .subscribe(st=>{ /* polling below covers any gap */ });
   POLL=setInterval(refreshAll,60000);
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden) refreshAll(); });
@@ -1177,6 +1179,7 @@ async function setList(key,list){
   }catch(e){
     if(isNetErr(e)&&OQ.ok){ try{ await queueOps(col,toSet.slice(si),toDelete.slice(di)); return true; }catch(e2){} }
     if(e&&e.code==='23503'){showToast("This party has payments. Remove them first.",true);fetchCol(col).then(scheduleRender).catch(()=>{});return false;}
+    if(e&&e.code==='P0001'){showToast(e.message,true);fetchCol(col).then(scheduleRender).catch(()=>{});return false;}
     showToast((e&&e.message&&/JWT|expired|permission|policy/i.test(e.message))?"Not saved. Please log in again.":"Not saved. Check your internet and try again.",true);
     fetchCol(col).then(scheduleRender).catch(()=>{});
     return false;
@@ -1345,6 +1348,7 @@ function renderDashboard(){
     <div class="section-head">
       <div><div class="section-title">Dashboard</div><div class="section-sub">Shop overview at a glance</div></div>
     </div>
+    ${settleBanner()}
 
     <div class="group-label">Today</div>
     <div class="plate-grid plate-grid-sub">
@@ -2059,7 +2063,7 @@ function cutHero(list){
 function cutRow(c,o){
   o=o||{};const die=DIES.find(d=>d.id===c.dieId),order=JOBS.find(j=>j.id===c.orderId),r=cutRate(c);
   const meta=[c.operator?'👤 '+esc(c.operator):'',o.showDate?fmtDate(c.date):'',order?esc(order.jobNo):''].filter(Boolean).join(' · ');
-  return `<div class="cr">${c.photo?`<img class="thumb" data-path="${esc(c.photo)}" alt="die photo" onclick="openImgViewer('${esc(c.photo)}')">`:''}<div class="cr-m"><div class="cr-t">${esc(die?die.dieNo+' — '+die.name:(c.cutType?c.cutType+' cutting':'Die'))}</div><div class="cr-s">${c.cutType?`<span class="plate ${c.cutType==='Laser'?'amber':c.cutType==='CNC'?'green':'gray'}">${esc(c.cutType)}</span>`:''}${c.colour?`<span class="plate gray">${esc(c.colour)}</span>`:''}${meta?`<span>${meta}</span>`:''}</div>${c.notes?`<div class="cr-s">📝 ${esc(c.notes)}</div>`:''}</div><div class="cr-a"><b>${c.qty} pcs</b>${r?`<span>${cutApprox(c.customerId,c.cutType)?'≈ ':''}${fmtMoney(r)} × ${c.qty} = <b style="display:inline;font-size:inherit">${fmtMoney(cutAmt(c))}</b></span>`:''}</div>${o.edit?`<div class="cr-x">${isManager()?`<button class="icon-btn" aria-label="Edit entry" onclick="openCuttingForm('${c.id}')">${ICON.edit}</button>`:''}<button class="icon-btn" aria-label="Delete entry" onclick="deleteCutting('${c.id}')">${ICON.trash}</button></div>`:''}</div>`;
+  return `<div class="cr">${c.photo?`<img class="thumb" data-path="${esc(c.photo)}" alt="die photo" onclick="openImgViewer('${esc(c.photo)}')">`:''}<div class="cr-m"><div class="cr-t">${esc(die?die.dieNo+' — '+die.name:(c.cutType?c.cutType+' cutting':'Die'))}</div><div class="cr-s">${c.cutType?`<span class="plate ${c.cutType==='Laser'?'amber':c.cutType==='CNC'?'green':'gray'}">${esc(c.cutType)}</span>`:''}${c.colour?`<span class="plate gray">${esc(c.colour)}</span>`:''}${cutInvBadge(c)}${meta?`<span>${meta}</span>`:''}</div>${c.notes?`<div class="cr-s">📝 ${esc(c.notes)}</div>`:''}</div><div class="cr-a"><b>${c.qty} pcs</b>${r?`<span>${cutApprox(c.customerId,c.cutType)?'≈ ':''}${fmtMoney(r)} × ${c.qty} = <b style="display:inline;font-size:inherit">${fmtMoney(cutAmt(c))}</b></span>`:''}</div>${o.edit?`<div class="cr-x">${isManager()?`<button class="icon-btn" aria-label="Edit entry" onclick="openCuttingForm('${c.id}')">${ICON.edit}</button>`:''}<button class="icon-btn" aria-label="Delete entry" onclick="deleteCutting('${c.id}')">${ICON.trash}</button></div>`:''}</div>`;
 }
 function cutGroupsHtml(list,o){
   return cutGroups(list).map(g=>`<div class="pg"><div class="pg-h"><b>${esc(g.name)}</b><span>${g.qty} dies · <b>${fmtMoney(g.amt)}</b></span></div>${g.items.sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||'')).map(c=>cutRow(c,o)).join('')}</div>`).join('');
@@ -2172,6 +2176,7 @@ async function saveCutting(id){
     notes:document.getElementById('f_notes').value.trim(),
     createdAt:editing?editing.createdAt:new Date().toISOString(),
   };
+  if(editing&&editing.stockOff) obj.stockOff=editing.stockOff;
   const idx=CUTTING.findIndex(c=>c.id===id);
   if(idx>-1) CUTTING[idx]=obj; else CUTTING.push(obj);
 
@@ -3026,7 +3031,7 @@ function invState(i){
 }
 async function fetchInvoices(){
   const [ir,lr]=await Promise.all([pageAll('dieshop_invoices'),pageAll('dieshop_invoice_lines')]);
-  const byInv={}; lr.sort((a,b)=>a.position-b.position).forEach(l=>{(byInv[l.invoice_id]=byInv[l.invoice_id]||[]).push({jobId:l.job_id,kind:l.kind,description:l.description,qty:l.qty,amount:Number(l.amount)||0,photo:l.photo||''});});
+  const byInv={}; lr.sort((a,b)=>a.position-b.position).forEach(l=>{(byInv[l.invoice_id]=byInv[l.invoice_id]||[]).push({jobId:l.job_id,kind:l.kind,description:l.description,qty:l.qty,amount:Number(l.amount)||0,photo:l.photo||'',cuttingId:l.cutting_id||''});});
   META.invoices={};
   INVOICES=ir.map(i=>{META.invoices[i.id]={by:i.updated_by_name,at:i.updated_at};
     return {id:i.id,invoiceNo:i.invoice_no,customerId:i.party_id,date:i.invoice_date,subtotal:Number(i.subtotal)||0,discountType:i.discount_type,discountValue:Number(i.discount_value)||0,
@@ -3473,13 +3478,14 @@ async function cancelInvoice(id){
 function openInvoiceForm(editId){
   INV_EDIT=(typeof editId==='string')?editId:'';
   const E=INV_EDIT?INVOICES.find(x=>x.id===INV_EDIT):null;
-  INVL=E?E.lines.filter(l=>!l.jobId).map(l=>({d:l.description,q:l.qty,r:l.qty?r2(l.amount/l.qty):l.amount,p:l.photo||''})):[{d:'',q:1,r:''}];
+  INVL=E?E.lines.filter(l=>!l.jobId).map(l=>{const o={d:l.description,q:l.qty,r:l.qty?r2(l.amount/l.qty):l.amount,p:l.photo||''};if(l.cuttingId){o.c=l.cuttingId;const x=readyRows(INV_EDIT).find(y=>y.c.id===l.cuttingId);o.mx=x?x.left:l.qty;}return o;}):[{d:'',q:1,r:''}];
   if(E&&!INVL.length) INVL=[{d:'',q:1,r:''}];
   document.getElementById('modalTitle').textContent=E?'Edit Invoice '+E.invoiceNo:'New Invoice';
   document.getElementById('modalBody').innerHTML=`
     <div class="field"><label for="f_customerId">Party *${E?'':` <a href="#" onclick="quickParty(event)" style="text-transform:none;letter-spacing:0;color:var(--accent-dark);margin-left:6px;">+ New party</a>`}</label><select id="f_customerId" ${E?'disabled':''} onchange="invPartyChanged()">${E?'':'<option value="">— Select party —</option>'}${(E?CUSTOMERS:PICK()).map(c=>`<option value="${c.id}" ${E&&c.id===E.customerId?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
     <div class="field-row"><div class="field"><label for="f_date">Invoice date</label><input id="f_date" type="date" value="${E?E.date:todayISO()}" ${E?'':'onchange="invDueAuto()"'}></div>
     <div class="field"><label for="f_due">Due date</label><input id="f_due" type="date" value="${E?E.dueDate||'':''}"></div></div>
+    <div><div class="group-label" style="margin:0 0 6px;">Ready stock (finished work)</div><div id="invStock"></div></div>
     <div><div class="group-label" style="margin:0 0 6px;">Jobs (not yet invoiced)</div><div id="invJobs"></div></div>
     <div><div class="group-label" style="margin:0 0 6px;">Items (add directly, without a job)</div><div id="invLines"></div><button type="button" class="btn btn-ghost btn-sm" onclick="invAddLine()">+ Add item</button></div>
     <div class="field-row">
@@ -3503,15 +3509,15 @@ function invLockedLines(){const i=INVOICES.find(x=>x.id===INV_EDIT);return i?i.l
 function invRenderLines(){
   const el=document.getElementById('invLines'); if(!el) return;
   el.innerHTML=INVL.map((x,i)=>`<div class="item-box" style="padding:8px;margin-bottom:6px;">
-    <div class="field" style="margin-bottom:6px;"><input placeholder="Item / design name" value="${esc(x.d)}" oninput="INVL[${i}].d=this.value">
+    <div class="field" style="margin-bottom:6px;"><input aria-label="Item name" placeholder="Item / design name" value="${esc(x.d)}" oninput="INVL[${i}].d=this.value">${x.c?`<div class="row-sub" style="margin-top:4px"><span class="plate green">From ready stock</span> ${x.mx} pcs available</div>`:''}
     </div>
     <div class="lphoto"><div class="lpth">${x.pv?`<img src="${x.pv}" alt="">`:x.p?`<img data-path="${esc(x.p)}" alt="">`:'<span>No photo</span>'}</div>
       <div class="team-actions"><span class="btn btn-ghost btn-sm filebtn">${x.pv||x.p?'Change photo':'Add design photo'}<input type="file" accept="image/*" onchange="invLinePhoto(${i},this)"></span>${x.pv||x.p?`<button type="button" class="btn btn-ghost btn-sm" onclick="invLineNoPhoto(${i})">Remove</button>`:''}</div></div>
     <div class="field-row" style="align-items:end;">
-    <div class="field"><label>Qty</label><input type="number" inputmode="numeric" min="1" value="${x.q}" oninput="INVL[${i}].q=this.value;invPreview()"></div>
+    <div class="field"><label>Qty</label><input type="number" inputmode="numeric" min="1" ${x.c?`max="${x.mx}"`:''} value="${x.q}" oninput="INVL[${i}].q=this.value;invPreview()"></div>
     <div class="field"><label>Rate ₹</label><input type="number" inputmode="decimal" min="0" step="any" value="${x.r}" oninput="INVL[${i}].r=this.value;invPreview()"></div>
     <button type="button" class="icon-btn" aria-label="Remove item" onclick="INVL.splice(${i},1);invRenderLines();invPreview()">${ICON.trash}</button></div></div>`).join('');
-  hydrateImages();
+  hydrateImages(); invStockRender();
 }
 async function invLinePhoto(i,input){
   const f=input.files[0]; input.value=''; if(!f||!INVL[i]) return;
@@ -3526,12 +3532,13 @@ function invDueAuto(){
   f.value=dt.getFullYear()+'-'+pad2(dt.getMonth()+1)+'-'+pad2(dt.getDate());
 }
 function invAddLine(){INVL.push({d:'',q:1,r:'',p:''});invRenderLines();}
-function invLinesClean(){return INVL.filter(x=>String(x.d).trim()||Number(x.r)>0).map(x=>({description:String(x.d).trim(),qty:Math.max(1,parseInt(x.q,10)||1),rate:Number(x.r)||0,photo:x.p||''}));}
+function invLinesClean(){return INVL.filter(x=>String(x.d).trim()||Number(x.r)>0).map(x=>({description:String(x.d).trim(),qty:Math.max(1,parseInt(x.q,10)||1),rate:Number(x.r)||0,photo:x.p||'',cutting_id:x.c||''}));}
 function invPartyChanged(){
   const pid=document.getElementById('f_customerId').value, c=CUSTOMERS.find(x=>x.id===pid);
   if(c){document.getElementById('f_dtype').value=c.discountType||'percent';document.getElementById('f_dvalue').value=c.discountValue||0;}
   const jobs=JOBS.filter(j=>j.customerId===pid&&!j.invoiceId&&jobTotals(j).all>0).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   document.getElementById('invJobs').innerHTML=jobs.length?jobs.map(j=>`<label class="checkline" style="padding:6px 0;"><input type="checkbox" class="invjob" value="${j.id}" checked onchange="invPreview()"><span><b>${esc(j.jobNo)}</b> · ${fmtDateShort(j.date)} · ${esc(j.status)} · ${fmtMoney(jobTotals(j).all)}</span></label>`).join(''):`<div class="empty-mini">This party has no un-invoiced jobs (or they have no charges).</div>`;
+  INVL=INVL.filter(l=>!l.c||readyRows().some(x=>x.c.id===l.c&&x.c.customerId===pid)); invRenderLines();
   invPreview(); invDueAuto();
 }
 function invSelected(){return [...document.querySelectorAll('.invjob:checked')].map(x=>x.value);}
@@ -3547,6 +3554,7 @@ async function saveInvoice(){
   if(!ids.length&&!lines.length&&!(INV_EDIT&&invLockedLines().length)){showToast('Tick at least one job or add one item.',true);return;}
   const badL=lines.find(l=>!l.description||l.rate<=0);
   if(badL){showToast(!badL.description?'Enter the item name.':'Item "'+badL.description+'" needs a rate.',true);return;}
+  const over=INVL.find(x=>x.c&&(parseInt(x.q,10)||1)>x.mx); if(over){showToast('Only '+over.mx+' pcs of "'+over.d+'" are left to bill.',true);return;}
   const dv=Number(document.getElementById('f_dvalue').value)||0, dt=document.getElementById('f_dtype').value, tx=Number(document.getElementById('f_tax').value)||0;
   if(dv<0||tx<0||tx>100||(dt==='percent'&&dv>100)){showToast('Invalid discount or tax.',true);return;}
   const btn=document.getElementById('modalSaveBtn'); btn.disabled=true; btn.textContent='Saving…';
@@ -3743,13 +3751,14 @@ function prevMonth(){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);
 function monthLabel(m){const [y,mm]=m.split('-');return new Date(+y,+mm-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});}
 async function fetchFinance(){
   const [e,c,d,cl]=await Promise.all([pageAll('dieshop_expenses'),pageAll('dieshop_capital'),pageAll('dieshop_drawings'),pageAll('dieshop_profit_closings','month')]);
+  try{SETTLE=(await pageAll('dieshop_settlements','month')).map(r=>({month:r.month,status:r.status,meetingDate:r.meeting_date||'',meetingNotes:r.meeting_notes||'',aquibOk:r.aquib_ok_at||'',hassanOk:r.hassan_ok_at||'',settledOn:r.settled_on||'',settledBy:r.settled_by_name||''}));}catch(e){SETTLE=[];}
   try{HIST=(await pageAll('dieshop_hist_payments')).map(r=>({id:r.id,customerId:r.party_id,date:r.pay_date,voucher:r.voucher_no,mode:r.mode,amount:Number(r.amount)||0,allocations:r.allocations||[]}));}catch(e){HIST=[];}
   try{ACCOUNTS=(await pageAll('dieshop_accounts')).map(r=>({id:r.id,name:r.name,kind:r.kind,opening:Number(r.opening_balance)||0,active:r.active!==false,sort:r.sort||0,notes:r.notes||'',createdAt:r.created_at})).sort((a,b)=>a.sort-b.sort||(a.createdAt||'').localeCompare(b.createdAt||''));
     AENT=(await pageAll('dieshop_account_entries')).map(r=>({id:r.id,date:r.entry_date,kind:r.kind,from:r.from_account||'',to:r.to_account||'',amount:Number(r.amount)||0,notes:r.notes||'',createdAt:r.created_at}));}catch(e){ACCOUNTS=[];AENT=[];}
   META.expenses={};META.capital={};META.drawings={};
   EXPENSES=e.map(r=>{META.expenses[r.id]={by:r.updated_by_name,at:r.updated_at};return {id:r.id,date:r.expense_date,category:r.category,amount:Number(r.amount)||0,paidTo:r.paid_to,notes:r.notes,proofPath:r.proof_path||'',accountId:r.account_id||''};});
   CAPITAL=c.map(r=>{META.capital[r.id]={by:r.updated_by_name,at:r.updated_at};return {id:r.id,date:r.entry_date,partner:r.partner,kind:r.kind,amount:Number(r.amount)||0,description:r.description};});
-  DRAWINGS=d.map(r=>{META.drawings[r.id]={by:r.updated_by_name,at:r.updated_at};return {id:r.id,date:r.draw_date,partner:r.partner,amount:Number(r.amount)||0,notes:r.notes};});
+  DRAWINGS=d.map(r=>{META.drawings[r.id]={by:r.updated_by_name,at:r.updated_at};return {id:r.id,date:r.draw_date,partner:r.partner,amount:Number(r.amount)||0,notes:r.notes,settleMonth:r.settle_month||''};});
   CLOSINGS=cl.map(r=>({month:r.month,status:r.status,basis:r.basis,billed:Number(r.revenue_billed)||0,received:Number(r.revenue_received)||0,revenue:Number(r.revenue_used)||0,expenses:Number(r.expenses)||0,net:Number(r.net_profit)||0,aqPct:Number(r.aquib_pct),hsPct:Number(r.hassan_pct),aqShare:Number(r.aquib_share)||0,hsShare:Number(r.hassan_share)||0,closedAt:r.closed_at,closedBy:r.closed_by_name,notes:r.notes}));
 }
 /* Same formulas as the database function dieshop_month_figures. */
@@ -3891,6 +3900,7 @@ function renderPartnership(){
   const el=document.getElementById('sec-partnership');
   if(!isManager()){el.innerHTML='';return;}
   if(!READY){el.innerHTML=loadingBlock();return;}
+  if(pMonth<booksStart().slice(0,7)) pMonth=booksStart().slice(0,7);
   const cl=closingFor(pMonth), f=monthFig(pMonth);
   const v=cl?{revenue:cl.revenue,billed:cl.billed,received:cl.received,expenses:cl.expenses,net:cl.net,aqShare:cl.aqShare,hsShare:cl.hsShare,aqPct:cl.aqPct,hsPct:cl.hsPct}:f;
   const isPast=pMonth<todayISO().slice(0,7);
@@ -3913,14 +3923,15 @@ function renderPartnership(){
       ${cl?`<div class="login-hint" style="margin:0 0 10px;">${cl.closedBy?esc(cl.closedBy)+' ne ':''}${cl.closedAt?fmtDate(cl.closedAt.slice(0,10)):''} closed this month. Its invoices and expenses are now locked.</div><button class="btn btn-danger btn-sm" onclick="reopenMonth('${pMonth}')">Reopen month</button>`
       :isPast?`<button class="btn btn-primary" onclick="closeMonth('${pMonth}')">Close month (Super Admin approval)</button>`:`<div class="login-hint" style="margin:0;">The current month can be closed only after it ends.</div>`}
     </div>
+    ${settleCard(pMonth)}
     <div class="dash-grid" style="margin-bottom:14px;">${pCard('Aquib',A)}${pCard('Hassan',H)}</div>
     <div class="section-head"><div class="group-label" style="margin:0;">Capital (machinery / investment)</div><button class="btn btn-ghost btn-sm" onclick="openCapitalForm()">${ICON.plus} Capital</button></div>
     <div class="data-list" style="margin-bottom:14px;">${CAPITAL.length?CAPITAL.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(c=>`<div class="row-card"><div class="row-top"><div><div class="row-title">${partnerLabel(c.partner)} · ${c.kind==='machinery'?'Machinery':'Other capital'}</div><div class="row-sub">${fmtDate(c.date)}${c.description?' · '+esc(c.description):''}</div></div><div style="display:flex;align-items:center;gap:6px;"><span class="plate steel">${fmtMoney(c.amount)}</span><div class="row-actions"><button class="icon-btn" aria-label="Edit capital" onclick="openCapitalForm('${c.id}')">${ICON.edit}</button><button class="icon-btn" aria-label="Delete capital" onclick="deleteCapital('${c.id}')">${ICON.trash}</button></div></div></div></div>`).join(''):`<div class="empty-mini">No capital entries yet.</div>`}</div>
     <div class="section-head"><div class="group-label" style="margin:0;">Drawings (profit nikala)</div><button class="btn btn-ghost btn-sm" onclick="openDrawingForm()">${ICON.plus} Drawing</button></div>
-    <div class="data-list" style="margin-bottom:14px;">${DRAWINGS.length?DRAWINGS.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(d=>`<div class="row-card"><div class="row-top"><div><div class="row-title">${partnerLabel(d.partner)}</div><div class="row-sub">${fmtDate(d.date)}${d.notes?' · '+esc(d.notes):''}</div></div><div style="display:flex;align-items:center;gap:6px;"><span class="plate amber">${fmtMoney(d.amount)}</span><div class="row-actions"><button class="icon-btn" aria-label="Edit drawing" onclick="openDrawingForm('${d.id}')">${ICON.edit}</button><button class="icon-btn" aria-label="Delete drawing" onclick="deleteDrawing('${d.id}')">${ICON.trash}</button></div></div></div></div>`).join(''):`<div class="empty-mini">No drawings yet.</div>`}</div>
+    <div class="data-list" style="margin-bottom:14px;">${DRAWINGS.length?DRAWINGS.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(d=>`<div class="row-card"><div class="row-top"><div><div class="row-title">${partnerLabel(d.partner)}</div><div class="row-sub">${fmtDate(d.date)}${d.settleMonth?' · '+monthLabel(d.settleMonth)+' settlement':''}${d.notes?' · '+esc(d.notes):''}</div></div><div style="display:flex;align-items:center;gap:6px;"><span class="plate amber">${fmtMoney(d.amount)}</span><div class="row-actions" ${d.settleMonth?'style="display:none"':''}><button class="icon-btn" aria-label="Edit drawing" onclick="openDrawingForm('${d.id}')">${ICON.edit}</button><button class="icon-btn" aria-label="Delete drawing" onclick="deleteDrawing('${d.id}')">${ICON.trash}</button></div></div></div></div>`).join(''):`<div class="empty-mini">No drawings yet.</div>`}</div>
     <div class="group-label">Closed months</div>
     <div class="data-list">${CLOSINGS.filter(c=>c.status==='closed').sort((a,b)=>b.month.localeCompare(a.month)).map(c=>`<div class="row-card"><div class="row-top"><div><div class="row-title">${monthLabel(c.month)}</div><div class="row-sub">Profit ${fmtMoney(c.net)}</div></div><div class="row-meta" style="margin:0;"><span>Aquib ${fmtMoney(c.aqShare)}</span><span>Hassan ${fmtMoney(c.hsShare)}</span></div></div></div>`).join('')||`<div class="empty-mini">No month closed yet.</div>`}</div>`;
-  if(!isOwner()) el.querySelectorAll('button').forEach(b=>b.remove());
+  if(!isOwner()) el.querySelectorAll('button:not(.pk)').forEach(b=>b.remove());
 }
 async function closeMonth(m){
   const f=monthFig(m);
@@ -4217,7 +4228,7 @@ function printAccountBook(id){
 }
 
 /* ===================== BACKUP ===================== */
-const BK_TABLES=[['accounts','id'],['account_entries','id'],['hist_payments','id'],['parties','id'],['payments','id'],['vendor_txn','id'],['jobs','id'],['job_items','id'],['job_images','id'],['invoices','id'],['invoice_lines','id'],['expenses','id'],['capital','id'],['drawings','id'],['profit_closings','month'],['rates','party_id'],['settings','key'],['records','id'],['profiles','user_id'],['audit_log','id']];
+const BK_TABLES=[['accounts','id'],['account_entries','id'],['hist_payments','id'],['parties','id'],['payments','id'],['vendor_txn','id'],['jobs','id'],['job_items','id'],['job_images','id'],['invoices','id'],['invoice_lines','id'],['expenses','id'],['capital','id'],['drawings','id'],['profit_closings','month'],['settlements','month'],['rates','party_id'],['settings','key'],['records','id'],['profiles','user_id'],['audit_log','id']];
 async function backupFetch(t,ord){
   const rows=[];
   for(let from=0;;from+=1000){
@@ -4349,7 +4360,7 @@ async function impiRun(){
 
 /* ===================== MODAL ===================== */
 let MD=false;
-function openModal(wide,full){if(MOBILE_MQ.matches)full=true;document.querySelector('.modal').classList.toggle('wide',!!wide);document.getElementById('overlay').classList.toggle('fullw',!!full);document.getElementById('modalSaveBtn').style.display='';document.getElementById('overlay').classList.add('open');document.body.style.overflow='hidden';MD=false;const mb=document.getElementById('modalBody');if(mb)mb.scrollTop=0;}
+function openModal(wide,full){if(MOBILE_MQ.matches)full=true;document.querySelector('.modal').classList.toggle('wide',!!wide);document.getElementById('overlay').classList.toggle('fullw',!!full);document.querySelector('.modal-foot').style.display='';document.getElementById('modalSaveBtn').style.display='';document.getElementById('overlay').classList.add('open');document.body.style.overflow='hidden';MD=false;const mb=document.getElementById('modalBody');if(mb)mb.scrollTop=0;}
 const modalIsForm=()=>document.getElementById('modalSaveBtn').style.display!=='none';
 function cancelModal(){if(MD&&modalIsForm()&&!confirm('Discard what you entered?'))return;closeModal();}
 function closeModal(){try{if(typeof faStop==='function')faStop();}catch(e){}try{document.getElementById('modalSaveBtn').textContent='Save';}catch(e){}document.querySelector('.modal-foot').style.display='';MD=false;document.getElementById('overlay').classList.remove('open');document.getElementById('overlay').classList.remove('fullw');document.body.style.overflow='';}
@@ -4619,11 +4630,13 @@ function renderStock(){
   const el=document.getElementById('sec-stock'); if(activeTab!=='stock') return;
   if(!canFinance()){el.innerHTML='';return;}
   if(!READY){el.innerHTML=loadingBlock();return;}
+  if(stkView==='ready'){renderReady(el);return;}
   const all=stkRows(), q=stkQ.trim().toLowerCase(), L=all.filter(x=>(!q||x.i.name.toLowerCase().includes(q))&&(!stkLow||x.low));
   const low=all.filter(x=>x.low).length, val=r2(all.reduce((a,x)=>a+x.val,0)), n3=v=>(Math.round(v*1000)/1000).toLocaleString('en-IN');
   el.innerHTML=`
     <div class="rp-head"><div><div class="section-title">Stock</div><div class="section-sub">Raw material and consumables · tap an item for its history</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="openStockMove('in','')">+ Stock in</button><button class="btn btn-ghost btn-sm" onclick="openStockMove('out','')">Stock out</button><button class="btn btn-ghost btn-sm" onclick="openStockItem('')">+ New item</button><button class="btn btn-ghost btn-sm" onclick="printStock()">Print</button></div></div>
+    ${stkNav()}
     <div class="rp-kpis"><div class="rp-k n"><div class="v">${all.length}</div><div class="l">Items</div></div><div class="rp-k ${low?'a':'g'}"><div class="v">${low}</div><div class="l">Low / finished</div></div><div class="rp-k n"><div class="v">${fmtMoney(val)}</div><div class="l">Stock value</div><div class="s">at last rate</div></div></div>
     <div class="rp-nav" style="margin-bottom:10px"><input class="date-filter" style="flex:1;min-width:150px" type="search" placeholder="Search item…" value="${esc(stkQ)}" oninput="stkQ=this.value;renderStock()"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" ${stkLow?'checked':''} onchange="stkLow=this.checked;renderStock()"> Low only</label></div>
     ${L.length?L.map(x=>`<div class="row-card" onclick="openStockHistory('${x.i.id}')" style="cursor:pointer"><div class="row-top"><div style="min-width:0"><div class="row-title">${esc(x.i.name)} ${x.low?'<span class="plate red">LOW</span>':''}</div><div class="row-sub">Min ${n3(x.i.minQty)} ${esc(x.i.unit)}${x.i.rate?' · last rate '+fmtMoney(x.i.rate):''}</div></div><div style="text-align:right"><b style="font-size:18px;${x.q<=0?'color:var(--red)':''}">${n3(x.q)}</b> <span class="row-sub" style="display:inline">${esc(x.i.unit)}</span><div class="row-sub" style="margin:0">${fmtMoney(x.val)}</div></div></div></div>`).join(''):`<div class="empty-state"><div class="et">${all.length?'No item matches.':'No stock items yet'}</div><div class="es">${all.length?'':'Tap “+ New item” to add stone, flock, sheet, blade… and then record Stock in / out.'}</div></div>`}`;
@@ -5700,9 +5713,180 @@ function showLogin(msg){
   const b=document.getElementById('lg_btn'); b.disabled=false; b.textContent='Log in';
 }
 
+/* ===================== READY STOCK: finished work waiting to be billed ===================== */
+let rdyQ='', rdyView='ready', stkView='ready';
+function cutBilledMap(excl){const m={};INVOICES.forEach(i=>{if(i.status!=='issued'||i.id===excl)return;i.lines.forEach(l=>{if(l.cuttingId){const x=m[l.cuttingId]||(m[l.cuttingId]={q:0,inv:[]});x.q+=Number(l.qty)||0;if(!x.inv.some(v=>v.id===i.id))x.inv.push({id:i.id,no:i.invoiceNo});}});});return m;}
+/* Work linked to a job that carries charges is billed through that job, so it is not offered twice. */
+function cutViaJob(c){if(!c.orderId)return false;const j=JOBS.find(x=>x.id===c.orderId);return !!j&&(!!j.invoiceId||jobTotals(j).all>0);}
+function readyRows(excl){const B=cutBilledMap(excl);return CUTTING.filter(c=>!c.stockOff&&!cutViaJob(c)).map(c=>({c,left:(Number(c.qty)||0)-((B[c.id]||{}).q||0)})).filter(x=>x.left>0).sort((a,b)=>(a.c.date||'').localeCompare(b.c.date||'')||(a.c.createdAt||'').localeCompare(b.c.createdAt||''));}
+function cutDesc(c){const d=DIES.find(x=>x.id===c.dieId);return (d&&d.name?d.name+' — ':'')+(c.cutType==='CNC'?'CNC die':c.cutType==='Laser'?'Laser die':'Cutting work')+(c.colour?', '+(c.colour==='4+ colour'?c.colour:c.colour.toLowerCase()+' colour'):'');}
+function cutInvBadge(c){if(!canFinance())return '';const b=cutBilledMapCached()[c.id];return b?b.inv.map(v=>`<span class="plate green">Billed ${esc(v.no)}</span>`).join(''):(c.stockOff?`<span class="plate gray">${esc(c.stockOff)}</span>`:'');}
+let _cbm=null,_cbmSrc=null;function cutBilledMapCached(){if(_cbmSrc!==INVOICES){_cbmSrc=INVOICES;_cbm=cutBilledMap();}return _cbm;}
+function stkNav(){return `<div class="rp-nav" style="margin-bottom:12px"><button class="chip-btn ${stkView==='ready'?'on':''}" onclick="stkView='ready';renderStock()">Ready work</button><button class="chip-btn ${stkView==='raw'?'on':''}" onclick="stkView='raw';renderStock()">Raw material</button></div>`;}
+function rdyRow(c,qty,right){const r=cutRate(c);return `<div class="cr">${c.photo?`<img class="thumb" style="width:56px;height:56px" data-path="${esc(c.photo)}" alt="work photo" onclick="openImgViewer('${esc(c.photo)}')">`:''}<div class="cr-m"><div class="cr-t">${esc(cutDesc(c))}</div><div class="cr-s"><span>${fmtDate(c.date)}</span>${cutInvBadge(c)}</div>${c.notes?`<div class="cr-s">📝 ${esc(c.notes)}</div>`:''}</div><div class="cr-a"><b>${qty} pcs</b>${r?`<span>${fmtMoney(r2(r*qty))}</span>`:'<span>rate not set</span>'}</div>${right||''}</div>`;}
+function renderReady(el){
+  const ready=readyRows(), q=rdyQ.trim().toLowerCase(), hit=c=>!q||(partyName(c.customerId)+' '+cutDesc(c)+' '+(c.notes||'')).toLowerCase().includes(q);
+  const B=cutBilledMapCached(); let body='';
+  const group=(rows)=>{const g={};rows.forEach(x=>{(g[x.c.customerId]=g[x.c.customerId]||[]).push(x);});return Object.entries(g).sort((a,b)=>partyName(a[0]).localeCompare(partyName(b[0])));};
+  if(rdyView==='ready'){
+    body=group(ready.filter(x=>hit(x.c))).map(([pid,L])=>{const n=L.reduce((s,x)=>s+x.left,0),v=r2(L.reduce((s,x)=>s+cutRate(x.c)*x.left,0));
+      return `<div class="pg"><div class="pg-h"><b>${esc(partyName(pid))}</b><span>${n} pcs · <b>${fmtMoney(v)}</b></span></div>${L.map(x=>rdyRow(x.c,x.left,isManager()?`<div class="cr-x"><button class="icon-btn" aria-label="Remove from ready stock" onclick="openStockOff('${x.c.id}')">${ICON.trash}</button></div>`:'')).join('')}<div style="padding:10px 14px"><button class="btn btn-primary btn-sm" onclick="readyInvoice('${pid}')">Make invoice</button></div></div>`;}).join('');
+  }else if(rdyView==='billed'){
+    body=group(CUTTING.filter(c=>B[c.id]&&hit(c)).map(c=>({c}))).map(([pid,L])=>`<div class="pg"><div class="pg-h"><b>${esc(partyName(pid))}</b></div>${L.map(x=>rdyRow(x.c,B[x.c.id].q,`<div class="cr-x"><button class="btn btn-ghost btn-sm" onclick="openInvoiceView('${B[x.c.id].inv[0].id}')">Open</button></div>`)).join('')}</div>`).join('');
+  }else{
+    body=group(CUTTING.filter(c=>c.stockOff&&hit(c)).map(c=>({c}))).map(([pid,L])=>`<div class="pg"><div class="pg-h"><b>${esc(partyName(pid))}</b></div>${L.map(x=>rdyRow(x.c,x.c.qty,isManager()?`<div class="cr-x"><button class="btn btn-ghost btn-sm" onclick="setStockOff('${x.c.id}','')">Put back</button></div>`:'')).join('')}</div>`).join('');
+  }
+  const pcs=ready.reduce((s,x)=>s+x.left,0), val=r2(ready.reduce((s,x)=>s+cutRate(x.c)*x.left,0));
+  el.innerHTML=`<div class="rp-head"><div><div class="section-title">Stock</div><div class="section-sub">Finished work from Today Work, waiting to be billed</div></div></div>${stkNav()}
+    <div class="rp-kpis"><div class="rp-k n"><div class="v">${pcs}</div><div class="l">Pcs ready</div></div><div class="rp-k n"><div class="v">${new Set(ready.map(x=>x.c.customerId)).size}</div><div class="l">Parties</div></div><div class="rp-k a"><div class="v">${fmtMoney(val)}</div><div class="l">Not billed yet</div><div class="s">estimated</div></div></div>
+    <div class="rp-nav" style="margin-bottom:10px">${[['ready','To bill'],['billed','Billed'],['off','Removed']].map(([k,l])=>`<button class="chip-btn ${rdyView===k?'on':''}" onclick="rdyView='${k}';renderStock()">${l}</button>`).join('')}<input id="rdySearch" class="date-filter" style="flex:1;min-width:150px" type="search" placeholder="Search party…" value="${esc(rdyQ)}" oninput="rdyQ=this.value;rr(renderStock)"></div>
+    ${body||`<div class="empty-state">${ICON.box}<div class="et">${q?'Nothing matches.':rdyView==='ready'?'All work is billed':'Nothing here'}</div><div class="es">${rdyView==='ready'&&!q?'New entries in Today Work appear here by themselves.':''}</div></div>`}`;
+  hydrateImages();
+}
+function openStockOff(id){
+  const c=CUTTING.find(x=>x.id===id); if(!c) return;
+  document.getElementById('modalTitle').textContent='Remove from ready stock';
+  document.getElementById('modalBody').innerHTML=`${rdyRow(c,c.qty,'')}<div class="row-sub">The work entry stays in Today Work. It only stops showing as “to bill”. Why?</div><div class="acct-actions" style="flex-direction:column;align-items:stretch">${['Already billed','Wastage','No charge'].map(r=>`<button class="btn btn-ghost" onclick="setStockOff('${id}','${r}')">${r}</button>`).join('')}</div>`;
+  openModal(); document.getElementById('modalSaveBtn').style.display='none'; hydrateImages();
+}
+async function setStockOff(id,why){
+  if(!isManager()) return; const i=CUTTING.findIndex(c=>c.id===id); if(i<0) return;
+  const o=Object.assign({},CUTTING[i]); if(why) o.stockOff=why; else delete o.stockOff; CUTTING[i]=o;
+  if(await setList('dieshop:cutting',CUTTING)){closeModal();renderAll();showToast(why?'Removed from ready stock.':'Back in ready stock.');}
+}
+function readyInvoice(pid){
+  openInvoiceForm();
+  setTimeout(()=>{const cs=document.getElementById('f_customerId'); if(!cs) return; cs.value=pid; invPartyChanged(); invStockAll(true);},60);
+}
+/* ----- ready stock inside the invoice form ----- */
+function invStockRows(){const s=document.getElementById('f_customerId'); return s&&s.value?readyRows(INV_EDIT).filter(x=>x.c.customerId===s.value):[];}
+function invStockRender(){
+  const el=document.getElementById('invStock'); if(!el) return; const L=invStockRows();
+  if(!L.length){el.innerHTML='<div class="empty-mini">No finished work waiting for this party.</div>';return;}
+  const on=id=>INVL.some(x=>x.c===id), n=L.filter(x=>on(x.c.id)).length;
+  el.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span class="row-sub" style="margin:0">${n} of ${L.length} selected</span><button type="button" class="btn btn-ghost btn-sm" onclick="invStockAll(${n<L.length})">${n<L.length?'Select all':'Clear all'}</button></div>`+
+    L.map(x=>`<label class="checkline" style="padding:6px 0;gap:10px;color:var(--ink)"><input type="checkbox" class="invcut" ${on(x.c.id)?'checked':''} onchange="invStockPick('${x.c.id}',this.checked)">${x.c.photo?`<img class="thumb" style="width:48px;height:48px;flex:none" data-path="${esc(x.c.photo)}" alt="">`:''}<span style="min-width:0"><b>${esc(cutDesc(x.c))}</b><br><span class="row-sub" style="margin:0">${fmtDateShort(x.c.date)} · ${x.left} pcs${cutRate(x.c)?' × '+fmtMoney(cutRate(x.c)):' · rate not set'}${x.c.notes?' · '+esc(x.c.notes):''}</span></span></label>`).join('');
+  hydrateImages();
+}
+function invStockLine(x){return {d:cutDesc(x.c),q:x.left,r:cutRate(x.c)||'',p:x.c.photo||'',c:x.c.id,mx:x.left};}
+function invStockPick(id,on){
+  if(on){const x=invStockRows().find(y=>y.c.id===id); if(x&&!INVL.some(l=>l.c===id)){INVL=INVL.filter(l=>l.c||l.blob||l.p||String(l.d).trim()||Number(l.r)>0);INVL.push(invStockLine(x));}}
+  else INVL=INVL.filter(l=>l.c!==id);
+  invRenderLines(); invPreview();
+}
+function invStockAll(on){
+  const L=invStockRows(); INVL=INVL.filter(l=>!l.c||(on&&L.some(x=>x.c.id===l.c)));
+  if(on){INVL=INVL.filter(l=>l.c||l.blob||l.p||String(l.d).trim()||Number(l.r)>0); L.forEach(x=>{if(!INVL.some(l=>l.c===x.c.id)) INVL.push(invStockLine(x));});}
+  invRenderLines(); invPreview();
+}
+
+/* ===================== PARTNER MONTHLY SETTLEMENT (1st to month end, settle by the 10th) ===================== */
+let SETTLE=[]; const SETTLE_DAY=10;
+function ymNext(m,n){const [y,mm]=m.split('-').map(Number),d=new Date(y,mm-1+n,1);return d.getFullYear()+'-'+pad2(d.getMonth()+1);}
+function monthEnd(m){const [y,mm]=m.split('-').map(Number);return m+'-'+pad2(new Date(y,mm,0).getDate());}
+function dayDiff(a,b){return Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/86400000);}
+function settleRow(m){return SETTLE.find(s=>s.month===m)||{month:m,status:'open',meetingDate:'',meetingNotes:'',aquibOk:'',hassanOk:''};}
+function settleBy(m){return ymNext(m,1)+'-'+pad2(SETTLE_DAY);}
+/* The oldest finished month that is not settled; else the running month on its last day. */
+function settleNow(){
+  const t=todayISO(), cur=t.slice(0,7);
+  for(let m=booksStart().slice(0,7);m<cur;m=ymNext(m,1)) if(settleRow(m).status!=='settled') return {m,phase:'due',left:dayDiff(t,settleBy(m))};
+  return t===monthEnd(cur)?{m:cur,phase:'last',left:dayDiff(t,settleBy(cur))}:null;
+}
+/* Same formula as the database function dieshop_settle_due. */
+function settleCalc(m,k){
+  const cl=closingFor(m), f=cl||monthFig(m), share=k==='aquib'?f.aqShare:f.hsShare, sh=c=>k==='aquib'?c.aqShare:c.hsShare, em=d=>d.settleMonth||(d.date||'').slice(0,7);
+  const D=DRAWINGS.filter(d=>d.partner===k), sum=L=>L.reduce((s,d)=>s+d.amount,0);
+  const before=r2(CLOSINGS.filter(c=>c.status==='closed'&&c.month<m).reduce((s,c)=>s+sh(c),0)-sum(D.filter(d=>em(d)<m)));
+  const taken=r2(sum(D.filter(d=>em(d)===m&&!d.settleMonth))), paid=r2(sum(D.filter(d=>d.settleMonth===m)));
+  const due=r2(before+share-taken); return {before,share,taken,due,paid,carry:r2(due-paid)};
+}
+function settleChecks(m){
+  const out=[], rd=readyRows().filter(x=>(x.c.date||'').startsWith(m)&&(x.c.date||'')>=booksStart());
+  if(rd.length) out.push(`${rd.reduce((s,x)=>s+x.left,0)} pcs of ${monthLabel(m)} work are not billed yet (about ${fmtMoney(r2(rd.reduce((s,x)=>s+cutRate(x.c)*x.left,0)))}). Bill them before closing${basisNow()==='billed'?', or they will not count in the profit':''}.`);
+  if(STAFF.some(s=>s.active!==false)&&!EXPENSES.some(e=>e.category==='salary'&&(e.date||'').startsWith(m))) out.push('No salary is entered in Expenses for this month. Add it, or the profit will look higher than it is.');
+  if(!EXPENSES.some(e=>(e.date||'').startsWith(m))) out.push('No expenses are entered for this month.');
+  return out;
+}
+function settleCard(m){
+  const S=settleRow(m), cl=closingFor(m), done=S.status==='settled', t=todayISO(), left=dayDiff(t,settleBy(m)), running=m>=t.slice(0,7), own=isOwner();
+  if(m<booksStart().slice(0,7)||m>t.slice(0,7)) return '';
+  const pill=done?'<span class="plate green">Settled</span>':running?'<span class="plate gray">Running</span>':left<0?`<span class="plate red">${-left} day${left===-1?'':'s'} late</span>`:`<span class="plate amber">${left===0?'Last day today':left+' day'+(left===1?'':'s')+' left'}</span>`;
+  const A=settleCalc(m,'aquib'), H=settleCalc(m,'hassan'), row=(l,a,b,s)=>`<tr${s?' style="font-weight:700"':''}><td>${l}</td><td class="r">${fmtMoney(a)}</td><td class="r">${fmtMoney(b)}</td></tr>`;
+  const step=(n,ok,title,body)=>`<div style="display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--border)"><span class="plate ${ok?'green':'gray'}" style="flex:none;align-self:flex-start">${ok?'✓':n}</span><div style="flex:1;min-width:0"><b>${title}</b>${body}</div></div>`;
+  const okLine=(n,at)=>at?`<span class="plate green">${n} agreed</span>`:`<span class="plate gray">${n} pending</span>`;
+  const mineOk=own?S.aquibOk:S.hassanOk, ck=running||done||cl?[]:settleChecks(m);
+  const accs=(typeof ACCOUNTS!=='undefined'?ACCOUNTS:[]).filter(a=>a.active).map(a=>`${esc(a.name)} ${fmtMoney(accBalance(a))}`);
+  return `<div class="card" id="settleCard" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h3 style="margin:0">${monthLabel(m)} settlement</h3>${pill}</div>
+    <div class="row-sub" style="margin:4px 0 10px">1 to ${+monthEnd(m).slice(8)} ${monthLabel(m)} · settle by ${fmtDate(settleBy(m))}</div>
+    <div style="overflow-x:auto"><table class="stt"><thead><tr><th>${cl?'Final':'Estimate'}</th><th class="r">Aquib</th><th class="r">Hassan</th></tr></thead><tbody>
+      ${row('Carried from before',A.before,H.before)}${row('Profit share',A.share,H.share)}${row('Already withdrawn',-A.taken,-H.taken)}${row(done?'Was payable':'To pay',A.due,H.due,1)}${done?row('Paid',A.paid,H.paid)+row('Carried to next month',A.carry,H.carry,1):''}</tbody></table></div>
+    ${accs.length&&!done?`<div class="row-sub" style="margin-top:8px"><b>Money now:</b> ${accs.join(' · ')}</div>`:''}
+    ${ck.length?`<div style="margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--surface-alt);border-left:4px solid var(--amber);font-size:13px;line-height:1.5">${ck.map(x=>'• '+esc(x)).join('<br>')}</div>`:''}
+    <div style="margin-top:12px">
+    ${step(1,!!S.meetingDate&&(S.meetingDate<=t||done),'Meeting',`<div class="row-sub">${S.meetingDate?fmtDate(S.meetingDate):'No date set yet'}${S.meetingNotes?'<br>'+esc(S.meetingNotes).replace(/\n/g,'<br>'):''}</div>${done?'':`<div class="acct-actions" style="margin-top:8px"><button class="btn btn-ghost btn-sm pk" onclick="openMeeting('${m}')">${S.meetingDate?'Change date / notes':'Set date'}</button><button class="btn btn-ghost btn-sm pk" onclick="settleWa('${m}')">Send on WhatsApp</button><button class="btn btn-ghost btn-sm pk" onclick="settleIcs()">Phone calendar reminder</button></div>`}`)}
+    ${step(2,!!cl,'Close the month',`<div class="row-sub">${cl?'Figures are final.':running?'Possible after the month ends.':own?'Use “Close month” above. It fixes the figures.':'The Super Admin closes the month.'}</div>`)}
+    ${step(3,!!(S.aquibOk&&S.hassanOk),'Both agree',`<div class="cr-s">${okLine('Aquib',S.aquibOk)}${okLine('Hassan',S.hassanOk)}</div>${cl&&!done?`<div class="acct-actions" style="margin-top:8px"><button class="btn ${mineOk?'btn-ghost':'btn-primary'} btn-sm pk" onclick="settleAgree('${m}',${!mineOk})">${mineOk?'Take back my OK':'I agree with these figures'}</button></div>`:''}`)}
+    ${step(4,done,'Pay and finish',done?`<div class="row-sub">Finished on ${fmtDate(S.settledOn)}${S.settledBy?' by '+esc(S.settledBy):''}</div>${own?`<div class="acct-actions" style="margin-top:8px"><button class="btn btn-ghost btn-sm" onclick="settleUndo('${m}')">Undo settlement</button></div>`:''}`:`<div class="row-sub">Whatever is not paid moves to ${monthLabel(ymNext(m,1))}.</div>${cl&&own?`<div class="acct-actions" style="margin-top:8px"><button class="btn btn-primary btn-sm" onclick="openSettle('${m}')">Pay and finish</button></div>`:''}`)}
+    </div></div>`;
+}
+async function settleRpc(fn,args,msg){const {error}=await sb.rpc(fn,args);if(error){showToast(error.message,true);return false;}await fetchFinance();closeModal();renderAll();showToast(msg);return true;}
+function openMeeting(m){
+  const S=settleRow(m), t=todayISO(), def=ymNext(m,1)+'-01';
+  document.getElementById('modalTitle').textContent=monthLabel(m)+' meeting';
+  document.getElementById('modalBody').innerHTML=`<div class="field"><label for="mt_date">Meeting date *</label><input id="mt_date" type="date" value="${S.meetingDate||(t>def?t:def)}"></div><div class="field"><label for="mt_notes">What was discussed / decided</label><textarea id="mt_notes" rows="4" maxlength="2000">${esc(S.meetingNotes)}</textarea></div>`;
+  document.getElementById('modalSaveBtn').style.display='';
+  document.getElementById('modalSaveBtn').onclick=()=>{const d=document.getElementById('mt_date').value;if(!d){showToast('Choose the meeting date.',true);return;}settleRpc('dieshop_settle_meeting',{p_month:m,p_date:d,p_notes:document.getElementById('mt_notes').value.trim()},'Meeting saved.');};
+  openModal();
+}
+function settleAgree(m,ok){return settleRpc('dieshop_settle_agree',{p_month:m,p_ok:ok},ok?'Your OK is saved.':'Your OK is taken back.');}
+function openSettle(m){
+  const A=settleCalc(m,'aquib'), H=settleCalc(m,'hassan'), S=settleRow(m), pos=v=>Math.max(0,v);
+  document.getElementById('modalTitle').textContent='Finish '+monthLabel(m);
+  document.getElementById('modalBody').innerHTML=`${S.aquibOk&&S.hassanOk?'':`<div class="login-hint">${[!S.aquibOk&&'Aquib',!S.hassanOk&&'Hassan'].filter(Boolean).join(' and ')} ${!S.aquibOk&&!S.hassanOk?'have':'has'} not agreed in the app yet.</div>`}
+    <div class="field-row"><div class="field"><label for="st_a">Paid to Aquib (₹)</label><input id="st_a" type="number" inputmode="decimal" min="0" step="any" value="${pos(A.due)}"><div class="row-sub">To pay ${fmtMoney(A.due)}</div></div><div class="field"><label for="st_h">Paid to Hassan (₹)</label><input id="st_h" type="number" inputmode="decimal" min="0" step="any" value="${pos(H.due)}"><div class="row-sub">To pay ${fmtMoney(H.due)}</div></div></div>
+    <div class="field"><label for="st_d">Payment date</label><input id="st_d" type="date" value="${todayISO()}"></div><div class="field"><label for="st_n">Note (cash / bank)</label><input id="st_n" maxlength="500"></div>
+    <div class="row-sub">Enter what is really paid now. The rest moves to ${monthLabel(ymNext(m,1))}. Both payments are saved in Drawings.</div>`;
+  document.getElementById('modalSaveBtn').style.display='';
+  document.getElementById('modalSaveBtn').onclick=async()=>{
+    const a=Number(document.getElementById('st_a').value)||0, h=Number(document.getElementById('st_h').value)||0;
+    if(a<0||h<0){showToast('Amount cannot be negative.',true);return;}
+    if(!confirm('Finish '+monthLabel(m)+'?\n\nAquib: paid '+fmtMoney(a)+', carried '+fmtMoney(r2(A.due-a))+'\nHassan: paid '+fmtMoney(h)+', carried '+fmtMoney(r2(H.due-h)))) return;
+    const b=document.getElementById('modalSaveBtn'); b.disabled=true; try{await settleRpc('dieshop_settle_finish',{p_month:m,p_aquib:a,p_hassan:h,p_date:document.getElementById('st_d').value||todayISO(),p_notes:document.getElementById('st_n').value.trim()},monthLabel(m)+' settled.');}finally{b.disabled=false;}
+  };
+  openModal();
+}
+function settleUndo(m){if(confirm('Undo the '+monthLabel(m)+' settlement? Its two payments will be removed from Drawings and the month becomes unsettled again.')) settleRpc('dieshop_settle_undo',{p_month:m},'Settlement undone.');}
+function settleWa(m){
+  const cl=closingFor(m), v=cl||monthFig(m), A=settleCalc(m,'aquib'), H=settleCalc(m,'hassan'), S=settleRow(m);
+  const t='*'+waBiz()+' — '+monthLabel(m)+' settlement*'+(S.meetingDate?'\nMeeting: '+fmtDate(S.meetingDate):'')+'\nSettle by: '+fmtDate(settleBy(m))+'\n\nRevenue: '+fmtMoney(v.revenue)+'\nExpenses: '+fmtMoney(v.expenses)+'\nProfit: '+fmtMoney(v.net)+(cl?'':' (estimate)')+'\n\nTo pay\nAquib: '+fmtMoney(A.due)+'\nHassan: '+fmtMoney(H.due);
+  window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank');
+}
+function settleIcs(){
+  const cur=todayISO().slice(0,7), z=s=>s.replace(/-/g,''), ev=(uid,d,rule,title)=>['BEGIN:VEVENT','UID:'+uid+'@rhdie.shop','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),'DTSTART:'+z(d)+'T110000','DURATION:PT30M','RRULE:FREQ=MONTHLY;BYMONTHDAY='+rule,'SUMMARY:'+title,'DESCRIPTION:Open https://rhdie.shop and go to Partnership','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+title,'TRIGGER:PT0S','END:VALARM','END:VEVENT'];
+  const n=todayISO()<=cur+'-10'?cur:ymNext(cur,1);
+  const txt=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//DieTrack//Settlement//EN',...ev('dietrack-month-end',monthEnd(cur),-1,'Die Shop: month ends\\, fix the Aquib-Hassan meeting'),...ev('dietrack-settle-by',n+'-10',10,'Die Shop: last day to settle last month'),'END:VCALENDAR',''].join('\r\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([txt],{type:'text/calendar'})); a.download='die-shop-settlement.ics'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  showToast('Open the downloaded file and add both reminders to your calendar.');
+}
+function settleMsg(n){const L=monthLabel(n.m), by=fmtDate(settleBy(n.m));
+  return n.phase==='last'?`${L} ends today. Fix the meeting and settle by ${by}.`:n.left<0?`${L} is still not settled. It was due on ${by}.`:n.left===0?`Today is the last day to settle ${L}.`:`Settle ${L} by ${by}: ${n.left} day${n.left===1?'':'s'} left.`;}
+function goSettle(m){closeModal();pMonth=m;switchTab('partnership');renderPartnership();setTimeout(()=>{const c=document.getElementById('settleCard');if(c)c.scrollIntoView({block:'start',behavior:'smooth'});},80);}
+function settleBanner(){const n=isManager()?settleNow():null; if(!n) return '';
+  return `<div class="card" id="settleBanner" style="margin-bottom:14px;border-left:5px solid var(--${n.left<0?'red':'amber'})"><div style="display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap"><div style="flex:1 1 200px"><b>Aquib and Hassan settlement</b><div class="row-sub">${esc(settleMsg(n))}</div></div><button class="btn btn-primary btn-sm" onclick="goSettle('${n.m}')">Open</button></div></div>`;}
+/* Pop-up once a day per phone, from the last day of the month until the month is settled. */
+function showSettleReminder(){
+  if(!isManager()||!READY||document.getElementById('overlay').classList.contains('open')) return false;
+  const n=settleNow(); if(!n) return false;
+  const k='settle_seen', v=n.m+'|'+todayISO(); try{if(localStorage.getItem(k)===v) return false; localStorage.setItem(k,v);}catch(e){}
+  document.getElementById('modalTitle').textContent='Partner settlement';
+  document.getElementById('modalBody').innerHTML=`<div style="font-size:15px;line-height:1.5">${esc(settleMsg(n))}</div><div class="acct-actions"><button class="btn btn-primary" onclick="goSettle('${n.m}')">Open settlement</button><button class="btn btn-ghost" onclick="closeModal()">Later today</button></div>`;
+  openModal(); document.getElementById('modalSaveBtn').style.display='none'; return true;
+}
+
 /* ===================== ACTIVITY (Super Admin notifications) + DAILY INVENTORY REMINDER ===================== */
 let ACT=[], actTimer=null;
-const ACT_LABEL={dieshop_dies:'die entry',dieshop_cutting:'work entry',dieshop_designs:'design',dieshop_invoices:'invoice',dieshop_payments:'payment',dieshop_parties:'party',dieshop_jobs:'job',dieshop_job_items:'job item',dieshop_expenses:'expense',dieshop_capital:'capital entry',dieshop_drawings:'drawing',dieshop_rates:'rate',dieshop_vendor_txn:'vendor entry'};
+const ACT_LABEL={dieshop_dies:'die entry',dieshop_cutting:'work entry',dieshop_designs:'design',dieshop_invoices:'invoice',dieshop_payments:'payment',dieshop_parties:'party',dieshop_jobs:'job',dieshop_job_items:'job item',dieshop_expenses:'expense',dieshop_capital:'capital entry',dieshop_drawings:'drawing',dieshop_rates:'rate',dieshop_vendor_txn:'vendor entry',dieshop_settlements:'partner settlement'};
 const ACT_SKIP=new Set(['createdAt','id','updated_at','updated_by','updated_by_name','created_at','created_by','imported_at','invoice_id']);
 function actName(d,t){
   if(!d) return '';
@@ -5712,6 +5896,7 @@ function actName(d,t){
   if(t==='dieshop_payments') return (d.amount!=null?fmtMoney(d.amount):'')+(d.pay_date?' · '+fmtDate(d.pay_date):'');
   if(t==='dieshop_dies') return ((d.dieNo||'')+' '+(d.name||'')).trim()+(d.customerId?' · '+partyName(d.customerId):'')+(d.qty?' · '+d.qty+' pc':'');
   if(t==='dieshop_cutting') return partyName(d.customerId)+' · '+(d.qty||0)+' pcs'+(d.cutType?' · '+d.cutType:'');
+  if(t==='dieshop_settlements') return monthLabel(d.month);
   if(t==='dieshop_designs') return d.designName||'';
   if(t==='dieshop_expenses') return (d.description||d.category||'')+(d.amount!=null?' · '+fmtMoney(d.amount):'');
   return d.name||d.description||'';
@@ -5795,11 +5980,12 @@ async function ackInventory(){
 function afterLoad(){
   document.getElementById('bellBtn').classList.toggle('on',isOwner());
   if(isOwner()){ loadActivity(); clearInterval(actTimer); actTimer=setInterval(loadActivity,60000); }
+  if(isManager()){ setTimeout(showSettleReminder,1200); clearInterval(window._setT); window._setT=setInterval(showSettleReminder,30*60*1000); }
   if(roleOf()==='partner'){ setTimeout(showInvReminder,1500); clearInterval(actTimer); actTimer=setInterval(showInvReminder,30*60*1000); }
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-20-d';
+const BUILD='2026-12-21-a';
 async function appRefresh(){
   const b=document.getElementById('refBtn'); if(b&&b.dataset.busy) return;
   if(b){b.dataset.busy=1;b.style.opacity='.5';b.style.animation='spin .8s linear infinite';}
