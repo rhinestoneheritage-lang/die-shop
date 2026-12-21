@@ -605,6 +605,7 @@ main{padding-top:22px;}
 
   .itm{display:flex;gap:10px;align-items:center;} .invdoc .thumb.ph{width:48px;height:48px;flex:none;}
   .stt{width:100%;border-collapse:collapse;font-size:14px;} .stt th,.stt td{text-align:left;padding:7px 4px;border-bottom:1px solid var(--border);} .stt th{font-size:12px;color:var(--ink-soft);} .stt .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
+  .autosec{border:1px solid #C4B5FD;border-left:5px solid #7C3AED;background:rgba(124,58,237,.07);border-radius:14px;padding:12px 14px;margin-bottom:14px;} .autorow{display:flex;gap:10px;align-items:center;padding:10px 12px;margin-top:8px;background:var(--surface);border:1px solid var(--border);border-radius:12px;cursor:pointer;} .plate.autob{background:#7C3AED;color:#fff;} .row-card.autoinv{border-left:5px solid #7C3AED;background:rgba(124,58,237,.05);} tr.autoinv{background:rgba(124,58,237,.07);} tr.autoinv>td:first-child{box-shadow:inset 5px 0 0 #7C3AED;}
   .lphoto{display:flex;gap:10px;align-items:center;margin-bottom:8px;}
   .lpth{width:64px;height:64px;flex:none;border-radius:10px;overflow:hidden;background:var(--surface-alt);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:10.5px;color:var(--ink-faint);text-align:center;}
   .lpth img{width:100%;height:100%;object-fit:cover;}
@@ -1143,6 +1144,7 @@ async function startData(){
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_drawings'},jobsChanged)
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_profit_closings'},jobsChanged)
     .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_settlements'},jobsChanged)
+    .on('postgres_changes',{event:'*',schema:'public',table:'dieshop_auto_invoices'},jobsChanged)
     .subscribe(st=>{ /* polling below covers any gap */ });
   POLL=setInterval(refreshAll,60000);
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden) refreshAll(); });
@@ -1348,7 +1350,7 @@ function renderDashboard(){
     <div class="section-head">
       <div><div class="section-title">Dashboard</div><div class="section-sub">Shop overview at a glance</div></div>
     </div>
-    ${settleBanner()}
+    ${settleBanner()}${autoBanner()}
 
     <div class="group-label">Today</div>
     <div class="plate-grid plate-grid-sub">
@@ -3035,7 +3037,8 @@ async function fetchInvoices(){
   META.invoices={};
   INVOICES=ir.map(i=>{META.invoices[i.id]={by:i.updated_by_name,at:i.updated_at};
     return {id:i.id,invoiceNo:i.invoice_no,customerId:i.party_id,date:i.invoice_date,subtotal:Number(i.subtotal)||0,discountType:i.discount_type,discountValue:Number(i.discount_value)||0,
-      discountAmount:Number(i.discount_amount)||0,taxPercent:Number(i.tax_percent)||0,taxAmount:Number(i.tax_amount)||0,total:Number(i.total)||0,status:i.status,notes:i.notes,createdAt:i.created_at,source:i.source||'',dueDate:i.due_date||'',lines:byInv[i.id]||[]};});
+      discountAmount:Number(i.discount_amount)||0,taxPercent:Number(i.tax_percent)||0,taxAmount:Number(i.tax_amount)||0,total:Number(i.total)||0,status:i.status,notes:i.notes,createdAt:i.created_at,source:i.source||'',auto:!!i.auto_made,dueDate:i.due_date||'',lines:byInv[i.id]||[]};});
+  try{AUTOS=(await pageAll('dieshop_auto_invoices')).map(r=>({id:r.id,customerId:r.party_id,date:r.work_date,status:r.status,cuts:r.cut_ids||[],invoiceId:r.invoice_id||''}));}catch(e){AUTOS=[];}
 }
 let RATES=[];
 const CUT_TYPES=['Laser','CNC','Other'];
@@ -3330,7 +3333,7 @@ function presetBar(fromV,toV,fn){
 }
 function invFiltered(){
   const q=invSearch.toLowerCase();
-  return INVOICES.filter(i=>(!invFilter||invState(i).l===invFilter||(invFilter==='Due'&&i.status==='issued'&&!i.source&&invDue(i)>0))
+  return INVOICES.filter(i=>(!invFilter||invState(i).l===invFilter||(invFilter==='Auto'&&i.auto)||(invFilter==='Due'&&i.status==='issued'&&!i.source&&invDue(i)>0))
     &&(!invParty||i.customerId===invParty)&&(!invFrom||(i.date||'')>=invFrom)&&(!invTo||(i.date||'')<=invTo)
     &&(!q||(i.invoiceNo+' '+partyName(i.customerId)).toLowerCase().includes(q)))
     .sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||''));
@@ -3368,8 +3371,9 @@ function renderInvoices(){
       <div class="stat-plate"><div class="num">${fmtMoney(K.month)}</div><div class="lbl">This month's sales</div></div>
     </div>
     ${K.due>0?`<div class="row-meta" style="margin:0 0 10px;gap:14px;"><span><b>Ageing:</b></span><span>0–30 days: ${fmtMoney(K.age.a)}</span><span>31–60 days: ${fmtMoney(K.age.b)}</span><span class="${K.age.c?'overdue':''}">60+ days: ${fmtMoney(K.age.c)}</span></div>`:''}
+    ${autoSection()}
     <div class="toolbar" style="flex-wrap:wrap;">
-      <select class="filter-select" onchange="invFilter=this.value;renderInvoices()"><option value="">All statuses</option>${['Due','Unpaid','Partial','Overdue','Paid','Cancelled','Zybra'].map(s=>`<option value="${s}" ${invFilter===s?'selected':''}>${s==='Due'?'All with balance due':s}</option>`).join('')}</select>
+      <select class="filter-select" onchange="invFilter=this.value;renderInvoices()"><option value="">All statuses</option>${['Due','Unpaid','Partial','Overdue','Paid','Cancelled','Auto','Zybra'].map(s=>`<option value="${s}" ${invFilter===s?'selected':''}>${s==='Due'?'All with balance due':s}</option>`).join('')}</select>
       <select class="filter-select" onchange="invParty=this.value;renderInvoices()"><option value="">All parties</option>${parties.map(([id,n])=>`<option value="${id}" ${invParty===id?'selected':''}>${esc(n)}</option>`).join('')}</select>
       ${presetBar('invFrom','invTo','renderInvoices')}
       <input class="date-filter" type="date" value="${invFrom}" onchange="invFrom=this.value;renderInvoices()" aria-label="From date" title="From">
@@ -3389,7 +3393,7 @@ function renderInvoices(){
     listEl.innerHTML=`<div style="overflow-x:auto"><table class="inv-table" style="width:100%;border-collapse:collapse;font-size:14px;">
       <thead><tr style="text-align:left;color:var(--ink-soft);font-size:12px;text-transform:uppercase;letter-spacing:.05em;"><th style="padding:8px">Invoice</th><th>Date</th><th>Party</th><th style="text-align:right">Total</th><th style="text-align:right">Received</th><th style="text-align:right">Balance</th><th>Due date</th><th>Status</th><th></th></tr></thead>
       <tbody>${rowsShown.map(i=>{const st=invState(i),live=i.status==='issued'&&!i.source;
-        return `<tr style="border-top:1px solid var(--line,#e5e5ea);cursor:pointer" onclick="openInvoiceView('${i.id}')"><td style="padding:10px 8px"><b>${esc(i.invoiceNo)}</b></td><td>${fmtDate(i.date)}</td><td>${esc(partyName(i.customerId))}</td>
+        return `<tr style="border-top:1px solid var(--line,#e5e5ea);cursor:pointer" ${i.auto?'class="autoinv"':''} onclick="openInvoiceView('${i.id}')"><td style="padding:10px 8px 10px 12px"><b>${esc(i.invoiceNo)}</b>${i.auto?' '+AUTO_BADGE:''}</td><td>${fmtDate(i.date)}</td><td>${esc(partyName(i.customerId))}</td>
         <td style="text-align:right">${fmtMoney(i.total)}</td><td style="text-align:right">${live?fmtMoney(invPaid(i)):'—'}</td><td style="text-align:right" class="${live&&invDue(i)>0?'overdue':''}">${live?fmtMoney(invDue(i)):'—'}</td>
         <td>${i.dueDate?fmtDate(i.dueDate)+(invOverdue(i)?` <span class="overdue">(${daysLate(i)}d)</span>`:''):'—'}</td><td><span class="plate ${st.c}">${st.l}</span></td>
         <td style="white-space:nowrap">${live&&invDue(i)>0?`<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();payInvoice('${i.id}')">Receive</button> `:''}${canFinance()&&i.status==='issued'&&!i.source?`<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();openInvoiceForm('${i.id}')">Edit</button> `:''}${isManager()&&!i.source?`<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();deleteInvoice('${i.id}')">Delete</button>`:''}</td></tr>`;}).join('')}</tbody></table></div>${list.length>300?`<div class="section-sub">Showing the first 300 — use filters to narrow down.</div>`:''}`;
@@ -3397,10 +3401,10 @@ function renderInvoices(){
   }
   listEl.innerHTML=rowsShown.map(i=>{
     const st=invState(i), live=i.status==='issued'&&!i.source;
-    return `<div class="row-card">
+    return `<div class="row-card ${i.auto?'autoinv':''}">
       <div class="row-top">
         <div><div class="row-title">${esc(i.invoiceNo)} — ${esc(partyName(i.customerId))}</div><div class="row-sub">${fmtDate(i.date)}${i.dueDate?' · due '+fmtDate(i.dueDate):''}</div></div>
-        <div style="display:flex;align-items:center;gap:6px;"><span class="plate ${st.c}">${st.l}</span></div>
+        <div style="display:flex;align-items:center;gap:6px;">${i.auto?AUTO_BADGE:''}<span class="plate ${st.c}">${st.l}</span></div>
       </div>
       <div class="row-meta"><span><b>Total:</b> ${fmtMoney(i.total)}</span>${live?`<span><b>Received:</b> ${fmtMoney(invPaid(i))}</span><span class="${invDue(i)>0?'overdue':''}"><b>Balance:</b> ${fmtMoney(invDue(i))}</span>`:''}${invOverdue(i)?`<span class="overdue">${daysLate(i)} days late</span>`:''}</div>
       <div class="team-actions"><button class="btn btn-ghost btn-sm" onclick="openInvoiceView('${i.id}')">View / Print</button>${live&&invDue(i)>0?`<button class="btn btn-ghost btn-sm" onclick="payInvoice('${i.id}')">Receive</button>`:''}${canFinance()&&i.status==='issued'&&!i.source?`<button class="btn btn-ghost btn-sm" onclick="openInvoiceForm('${i.id}')">Edit</button>`:''}${isManager()&&!i.source?`<button class="btn btn-ghost btn-sm" onclick="deleteInvoice('${i.id}')">Delete</button>`:''}</div>
@@ -3416,7 +3420,7 @@ function openInvoiceView(id){
   document.getElementById('modalBody').innerHTML=`<div class="invdoc">
     <div class="ihead">
       <div><div class="lbl2">${esc(bn)}</div><div class="ino">${esc(i.invoiceNo)}</div></div>
-      <div style="text-align:right"><span class="plate ${st.c}">${st.l}</span>${invOverdue(i)?`<div class="overdue" style="margin-top:6px;font-size:13px">${daysLate(i)} days overdue</div>`:''}</div>
+      <div style="text-align:right">${i.auto?AUTO_BADGE+' ':''}<span class="plate ${st.c}">${st.l}</span>${invOverdue(i)?`<div class="overdue" style="margin-top:6px;font-size:13px">${daysLate(i)} days overdue</div>`:''}</div>
     </div>
     <div class="igrid">
       <div><div class="lbl2">Billed to</div><div class="row-title">${esc(partyName(i.customerId))}</div><div class="row-sub">${c&&c.gstin?'GSTIN '+esc(c.gstin)+'<br>':''}${c&&c.phone?esc(c.phone):''}</div></div>
@@ -4228,7 +4232,7 @@ function printAccountBook(id){
 }
 
 /* ===================== BACKUP ===================== */
-const BK_TABLES=[['accounts','id'],['account_entries','id'],['hist_payments','id'],['parties','id'],['payments','id'],['vendor_txn','id'],['jobs','id'],['job_items','id'],['job_images','id'],['invoices','id'],['invoice_lines','id'],['expenses','id'],['capital','id'],['drawings','id'],['profit_closings','month'],['settlements','month'],['rates','party_id'],['settings','key'],['records','id'],['profiles','user_id'],['audit_log','id']];
+const BK_TABLES=[['accounts','id'],['account_entries','id'],['hist_payments','id'],['parties','id'],['payments','id'],['vendor_txn','id'],['jobs','id'],['job_items','id'],['job_images','id'],['invoices','id'],['invoice_lines','id'],['expenses','id'],['capital','id'],['drawings','id'],['profit_closings','month'],['settlements','month'],['auto_invoices','id'],['rates','party_id'],['settings','key'],['records','id'],['profiles','user_id'],['audit_log','id']];
 async function backupFetch(t,ord){
   const rows=[];
   for(let from=0;;from+=1000){
@@ -5720,7 +5724,7 @@ function cutBilledMap(excl){const m={};INVOICES.forEach(i=>{if(i.status!=='issue
 function cutViaJob(c){if(!c.orderId)return false;const j=JOBS.find(x=>x.id===c.orderId);return !!j&&(!!j.invoiceId||jobTotals(j).all>0);}
 function readyRows(excl){const B=cutBilledMap(excl);return CUTTING.filter(c=>!c.stockOff&&!cutViaJob(c)).map(c=>({c,left:(Number(c.qty)||0)-((B[c.id]||{}).q||0)})).filter(x=>x.left>0).sort((a,b)=>(a.c.date||'').localeCompare(b.c.date||'')||(a.c.createdAt||'').localeCompare(b.c.createdAt||''));}
 function cutDesc(c){const d=DIES.find(x=>x.id===c.dieId);return (d&&d.name?d.name+' — ':'')+(c.cutType==='CNC'?'CNC die':c.cutType==='Laser'?'Laser die':'Cutting work')+(c.colour?', '+(c.colour==='4+ colour'?c.colour:c.colour.toLowerCase()+' colour'):'');}
-function cutInvBadge(c){if(!canFinance())return '';const b=cutBilledMapCached()[c.id];return b?b.inv.map(v=>`<span class="plate green">Billed ${esc(v.no)}</span>`).join(''):(c.stockOff?`<span class="plate gray">${esc(c.stockOff)}</span>`:'');}
+function cutInvBadge(c){if(!canFinance())return '';const b=cutBilledMapCached()[c.id];return b?b.inv.map(v=>`<span class="plate green">Billed ${esc(v.no)}</span>`).join(''):(c.stockOff?`<span class="plate gray">${esc(c.stockOff)}</span>`:AUTOS.some(a=>a.status==='pending'&&a.cuts.includes(c.id))?'<span class="plate autob">Auto invoice waiting</span>':'');}
 let _cbm=null,_cbmSrc=null;function cutBilledMapCached(){if(_cbmSrc!==INVOICES){_cbmSrc=INVOICES;_cbm=cutBilledMap();}return _cbm;}
 function stkNav(){return `<div class="rp-nav" style="margin-bottom:12px"><button class="chip-btn ${stkView==='ready'?'on':''}" onclick="stkView='ready';renderStock()">Ready work</button><button class="chip-btn ${stkView==='raw'?'on':''}" onclick="stkView='raw';renderStock()">Raw material</button></div>`;}
 function rdyRow(c,qty,right){const r=cutRate(c);return `<div class="cr">${c.photo?`<img class="thumb" style="width:56px;height:56px" data-path="${esc(c.photo)}" alt="work photo" onclick="openImgViewer('${esc(c.photo)}')">`:''}<div class="cr-m"><div class="cr-t">${esc(cutDesc(c))}</div><div class="cr-s"><span>${fmtDate(c.date)}</span>${cutInvBadge(c)}</div>${c.notes?`<div class="cr-s">📝 ${esc(c.notes)}</div>`:''}</div><div class="cr-a"><b>${qty} pcs</b>${r?`<span>${fmtMoney(r2(r*qty))}</span>`:'<span>rate not set</span>'}</div>${right||''}</div>`;}
@@ -5779,6 +5783,48 @@ function invStockAll(on){
   if(on){INVL=INVL.filter(l=>l.c||l.blob||l.p||String(l.d).trim()||Number(l.r)>0); L.forEach(x=>{if(!INVL.some(l=>l.c===x.c.id)) INVL.push(invStockLine(x));});}
   invRenderLines(); invPreview();
 }
+
+/* ===================== AUTO INVOICES: own-company work, drafted daily at 8 pm, needs Aquib's or Hassan's approval ===================== */
+let AUTOS=[]; const AUTO_COL='#7C3AED';
+const AUTO_BADGE='<span class="plate autob">AUTO</span>';
+function autoRate(c){if(c.cutType==='CNC')return relCncRate(c.colour);const v=parseFloat(SETTINGS.related_rate);return isFinite(v)?v:300;}
+function autoLines(a){const B=cutBilledMapCached();return a.cuts.map(id=>CUTTING.find(c=>c.id===id)).filter(c=>c&&c.customerId===a.customerId&&!c.stockOff).map(c=>({c,q:(Number(c.qty)||0)-((B[c.id]||{}).q||0)})).filter(x=>x.q>0).map(x=>Object.assign(x,{amt:r2(autoRate(x.c)*x.q)}));}
+function autoPending(){return AUTOS.filter(a=>a.status==='pending').sort((a,b)=>a.date.localeCompare(b.date));}
+function autoSection(){
+  if(!canFinance()) return ''; const P=autoPending(); if(!P.length&&!isManager()) return '';
+  return `<div id="autoSec" class="autosec"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div style="flex:1 1 200px"><b>Auto invoices to approve${P.length?' ('+P.length+')':''}</b><div class="row-sub" style="margin:2px 0 0">Own-company work, made every day at 8 pm. Not counted in sales until approved.</div></div>${isManager()?`<button class="btn btn-ghost btn-sm" onclick="autoRun()">Make now</button>`:''}</div>
+    ${P.map(a=>{const L=autoLines(a),t=r2(L.reduce((s,x)=>s+x.amt,0)),miss=L.filter(x=>!x.amt).length;return `<div class="autorow" onclick="openAuto('${a.id}')"><div style="min-width:0;flex:1"><b>${esc(partyName(a.customerId))}</b><div class="row-sub" style="margin:2px 0 0">${fmtDate(a.date)} · ${L.reduce((s,x)=>s+x.q,0)} pcs${miss?` · <span class="overdue">${miss} price missing</span>`:''}</div></div><b>${fmtMoney(t)}</b><button class="btn btn-ghost btn-sm">${isManager()?'Check':'View'}</button></div>`;}).join('')||'<div class="row-sub" style="margin-top:8px">Nothing waiting.</div>'}</div>`;
+}
+function openAuto(id){
+  const a=AUTOS.find(x=>x.id===id); if(!a||a.status!=='pending') return; const L=autoLines(a), mg=isManager();
+  document.getElementById('modalTitle').textContent='Auto invoice, '+fmtDate(a.date);
+  document.getElementById('modalBody').innerHTML=`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(partyName(a.customerId))}</b>${AUTO_BADGE}</div>
+    ${L.length?`<div class="pg">${L.map(x=>`<div class="cr">${x.c.photo?`<img class="thumb" style="width:56px;height:56px" data-path="${esc(x.c.photo)}" alt="work photo">`:''}<div class="cr-m"><div class="cr-t">${esc(cutDesc(x.c))}</div><div class="cr-s"><span>${x.q} pcs</span>${x.c.notes?`<span>📝 ${esc(x.c.notes)}</span>`:''}</div></div>${mg?`<div style="flex:none;width:104px"><input class="autoamt" aria-label="Amount for ${esc(cutDesc(x.c))}" data-id="${esc(x.c.id)}" data-q="${x.q}" type="number" inputmode="decimal" min="0" step="any" placeholder="₹ amount" value="${x.amt||''}" oninput="autoSum()" style="width:100%;text-align:right;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--ink);font-size:16px"></div>`:`<div class="cr-a"><b>${x.amt?fmtMoney(x.amt):'—'}</b></div>`}</div>`).join('')}</div>
+    <div style="display:flex;justify-content:space-between;font-size:17px;font-weight:700"><span>Total</span><span id="autoTot">${fmtMoney(L.reduce((s,x)=>s+x.amt,0))}</span></div>
+    ${mg?`<div class="row-sub">Amount is for the whole line. Change it if needed. The invoice number is given when you approve.</div><div class="acct-actions"><button class="btn btn-primary" id="autoOk" onclick="autoApprove('${id}')">Approve</button><button class="btn btn-ghost" onclick="autoReject('${id}')">Do not bill</button></div>`:'<div class="row-sub">Aquib or Hassan will approve this.</div>'}`
+    :`<div class="empty-mini">This work is already billed or removed.</div>${mg?`<div class="acct-actions"><button class="btn btn-ghost" onclick="autoReject('${id}')">Clear</button></div>`:''}`}`;
+  openModal(true); document.getElementById('modalSaveBtn').style.display='none'; hydrateImages();
+}
+function autoSum(){const e=document.getElementById('autoTot'); if(e) e.textContent=fmtMoney(r2([...document.querySelectorAll('.autoamt')].reduce((s,x)=>s+(Number(x.value)||0),0)));}
+async function autoRefresh(){await Promise.all([fetchInvoices(),fetchCol('cutting')]);renderAll();}
+async function autoApprove(id){
+  const I=[...document.querySelectorAll('.autoamt')], bad=I.find(x=>!(Number(x.value)>0)); if(bad){bad.focus();showToast('Enter the amount for every line.',true);return;}
+  const r={}; I.forEach(x=>{r[x.dataset.id]=Number(x.value)/Number(x.dataset.q);});
+  const b=document.getElementById('autoOk'); b.disabled=true;
+  const {data,error}=await sb.rpc('dieshop_auto_invoice_approve',{p_id:id,p_rates:r});
+  if(error){b.disabled=false;showToast(error.message,true);autoRefresh().catch(()=>{});return;}
+  closeModal(); await autoRefresh(); const v=INVOICES.find(i=>i.id===data); showToast(v?'Approved as '+v.invoiceNo+'.':'Approved.');
+}
+async function autoReject(id){
+  if(!confirm('Do not bill this day automatically? The work stays in Stock > Ready work, so you can still bill it by hand.')) return;
+  const {error}=await sb.rpc('dieshop_auto_invoice_reject',{p_id:id}); if(error){showToast(error.message,true);return;}
+  closeModal(); await autoRefresh(); showToast('Removed from auto invoices.');
+}
+async function autoRun(){
+  const {data,error}=await sb.rpc('dieshop_auto_invoice_run'); if(error){showToast(error.message,true);return;}
+  await autoRefresh(); showToast(data?'Auto invoices are ready to check.':'No new own-company work to bill.');
+}
+function autoBanner(){const n=isManager()?autoPending().length:0; return n?`<div class="autosec" id="autoBanner"><div style="display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap"><div style="flex:1 1 200px"><b>${n} auto invoice${n===1?'':'s'} to approve</b><div class="row-sub" style="margin:2px 0 0">Own-company work</div></div><button class="btn btn-primary btn-sm" onclick="switchTab('invoices')">Open</button></div></div>`:'';}
 
 /* ===================== PARTNER MONTHLY SETTLEMENT (1st to month end, settle by the 10th) ===================== */
 let SETTLE=[]; const SETTLE_DAY=10;
@@ -5985,7 +6031,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-21-a';
+const BUILD='2026-12-21-b';
 async function appRefresh(){
   const b=document.getElementById('refBtn'); if(b&&b.dataset.busy) return;
   if(b){b.dataset.busy=1;b.style.opacity='.5';b.style.animation='spin .8s linear infinite';}
