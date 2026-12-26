@@ -606,6 +606,8 @@ main{padding-top:22px;}
   .itm{display:flex;gap:10px;align-items:center;} .invdoc .thumb.ph{width:48px;height:48px;flex:none;}
   .stt{width:100%;border-collapse:collapse;font-size:14px;} .stt th,.stt td{text-align:left;padding:7px 4px;border-bottom:1px solid var(--border);} .stt th{font-size:12px;color:var(--ink-soft);} .stt .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
   .autosec{border:1px solid #C4B5FD;border-left:5px solid #7C3AED;background:rgba(124,58,237,.07);border-radius:14px;padding:12px 14px;margin-bottom:14px;} .autorow{display:flex;gap:10px;align-items:center;padding:10px 12px;margin-top:8px;background:var(--surface);border:1px solid var(--border);border-radius:12px;cursor:pointer;} .plate.autob{background:#7C3AED;color:#fff;} .row-card.autoinv{border-left:5px solid #7C3AED;background:rgba(124,58,237,.05);} tr.autoinv{background:rgba(124,58,237,.07);} tr.autoinv>td:first-child{box-shadow:inset 5px 0 0 #7C3AED;}
+  .sdb{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;margin-bottom:14px;border:1px solid var(--border);font-size:13px;color:var(--ink-soft);} .sdb b{display:block;font-size:15px;color:var(--ink);} .sdb .sdi{flex:none;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;color:#fff;} .sdb.open{background:rgba(22,163,74,.08);border-color:rgba(22,163,74,.35);} .sdb.open .sdi{background:#16a34a;} .sdb.shut{background:var(--surface-alt);} .sdb.shut .sdi{background:#64748b;}
+  .sdstrip{display:flex;flex-wrap:wrap;gap:8px;padding:12px;} .sdchip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px;border-radius:12px;border:1px solid var(--border);background:var(--surface);cursor:pointer;font-size:12px;color:var(--ink-soft);} .sdchip b{font-size:13px;color:var(--ink);} .sdchip.open{border-color:rgba(22,163,74,.45);background:rgba(22,163,74,.08);} .sdchip.open span{color:#15803d;font-weight:700;}
   .lphoto{display:flex;gap:10px;align-items:center;margin-bottom:8px;}
   .lpth{width:64px;height:64px;flex:none;border-radius:10px;overflow:hidden;background:var(--surface-alt);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:10.5px;color:var(--ink-faint);text-align:center;}
   .lpth img{width:100%;height:100%;object-fit:cover;}
@@ -1350,7 +1352,7 @@ function renderDashboard(){
     <div class="section-head">
       <div><div class="section-title">Dashboard</div><div class="section-sub">Shop overview at a glance</div></div>
     </div>
-    ${settleBanner()}${autoBanner()}
+    ${settleBanner()}${autoBanner()}${shopDayBadge(today)}
 
     <div class="group-label">Today</div>
     <div class="plate-grid plate-grid-sub">
@@ -2096,6 +2098,7 @@ function renderCutting(){
       <button class="chip-btn ${cuttingDate===''?'on':''}" onclick="cuttingDate='';renderCutting()">All</button>
       <input class="search-input" id="cuttingSearchInput" placeholder="Search die, customer, operator..." value="${esc(cuttingSearch)}" oninput="cuttingSearch=this.value;rr(renderCutting)">
     </div>
+    ${cuttingDate?shopDayBadge(cuttingDate):''}
     ${cutHero(list)}
     <div class="data-list" id="cuttingList"></div>
   `;
@@ -3693,8 +3696,10 @@ function renderReports(){
       <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-ghost btn-sm" onclick="printReport()">PDF / Print</button><button class="btn btn-primary btn-sm" onclick="exportReportXlsx()">Excel</button></div></div>
     <div class="rp-nav"><button class="nb" onclick="shiftRep(-1)" aria-label="Previous day">‹</button><input class="date-filter" type="date" value="${repDate}" onchange="repDate=this.value||todayISO();renderReports()" aria-label="Date"><button class="nb" onclick="shiftRep(1)" aria-label="Next day">›</button>
       <button class="chip-btn" onclick="repDate=todayISO();renderReports()">Today</button><button class="chip-btn" onclick="repYesterday()">Yesterday</button></div>
+    ${shopDayBadge(repDate)}
     ${cutHero(R.cutLog)}
     ${R.cutLog.length?`<div class="group-label" style="margin:4px 2px 8px;font-weight:800;font-size:13px;letter-spacing:.04em;text-transform:uppercase">Today Work — party-wise</div>${cutGroupsHtml(R.cutLog,{showDate:false})}`:''}
+    ${offDaysStrip(repDate.slice(0,7))}
     <div class="rp-kpis">
       <div class="rp-k n"><div class="v">${m(hs.kaam)}</div><div class="l">Work value</div><div class="s">${R.jobs.length} job${R.jobs.length===1?'':'s'}</div></div>
       <div class="rp-k g"><div class="v">${m(hs.mila)}</div><div class="l">Money received</div><div class="s">${R.pays.length} payment${R.pays.length===1?'':'s'}</div></div>
@@ -5784,6 +5789,30 @@ function invStockAll(on){
   invRenderLines(); invPreview();
 }
 
+/* ===================== WEEKLY OFF: was the shop open or closed? ===================== */
+const DAYN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+function shopDay(d){
+  const S=paySet(), wd=new Date(d+'T00:00:00').getDay(), hol=(S.holidays||[]).find(h=>(h.date||h)===d);
+  const off=wd===S.weekOff||!!hol, cuts=CUTTING.filter(c=>c.date===d), dies=cuts.reduce((s,c)=>s+(Number(c.qty)||0),0);
+  const staff=new Set(ATT.filter(a=>a.date===d&&((a.pn&&a.pn.length)||a.in)).map(a=>a.staffId)).size;
+  const open=cuts.length>0||staff>0, t=todayISO();
+  return {d,off,label:hol?(hol.name||hol.note||'Holiday'):DAYN[wd],open,dies,entries:cuts.length,staff,future:d>t,today:d===t};
+}
+function shopDayBadge(d){
+  const x=shopDay(d); if(!x.off||x.future) return '';
+  const det=[x.dies?x.dies+' dies cut':'',x.staff?x.staff+' staff present':''].filter(Boolean).join(' · ');
+  if(x.open) return `<div class="sdb open"><span class="sdi">✓</span><div><b>${esc(x.label)}: shop was OPEN</b><div>Extra working day (normally weekly off)${det?' · '+det:''}</div></div></div>`;
+  return `<div class="sdb shut"><span class="sdi">⏸</span><div><b>${esc(x.label)}: shop ${x.today?'closed today':'was closed'}</b><div>Weekly off${x.today?' · if you open today, the first work entry marks it open':' · no work entered'}</div></div></div>`;
+}
+/* Every weekly off day in a month: open or closed */
+function offDaysStrip(m){
+  const [y,mm]=m.split('-').map(Number), n=new Date(y,mm,0).getDate(), L=[];
+  for(let i=1;i<=n;i++){const d=m+'-'+pad2(i),x=shopDay(d); if(x.off&&!x.future&&d>=booksStart()) L.push(x);}
+  if(!L.length) return '';
+  const o=L.filter(x=>x.open).length;
+  return `<div class="rp-card"><h3>Weekly offs in ${monthLabel(m)}<span class="ct">${o} open · ${L.length-o} closed</span></h3><div class="sdstrip">${L.map(x=>`<button class="sdchip ${x.open?'open':'shut'}" onclick="repDate='${x.d}';renderReports()"><b>${fmtDateShort(x.d)}</b><span>${x.open?'Open'+(x.dies?' · '+x.dies+' dies':''):'Closed'}</span></button>`).join('')}</div></div>`;
+}
+
 /* ===================== AUTO INVOICES: own-company work, drafted daily at 8 pm, needs Aquib's or Hassan's approval ===================== */
 let AUTOS=[]; const AUTO_COL='#7C3AED';
 const AUTO_BADGE='<span class="plate autob">AUTO</span>';
@@ -6031,7 +6060,7 @@ function afterLoad(){
 }
 
 /* ===================== AUTO UPDATE CHECK ===================== */
-const BUILD='2026-12-21-b';
+const BUILD='2026-12-26-a';
 async function appRefresh(){
   const b=document.getElementById('refBtn'); if(b&&b.dataset.busy) return;
   if(b){b.dataset.busy=1;b.style.opacity='.5';b.style.animation='spin .8s linear infinite';}
